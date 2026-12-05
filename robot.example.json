@@ -1,0 +1,7 @@
+{
+  "api": "http://127.0.0.1/lapu/backend/api.php",
+  "adb": "adb",
+  "serial": "emulator-5554",
+  "code": "3425AT123456",
+  "key": "PASTE_AGENT_KEY_FROM_GENERATE_DEVICE"
+}

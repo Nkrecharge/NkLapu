@@ -1,0 +1,185 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lapu Robotic Exchange</title>
+<style>
+:root{--bg:#eef3f7;--card:#fff;--tx:#1b2a3a;--pri:#2a8fc4;--pri2:#1f6fa0;--bd:#cfd8e0;--ok:#2e9e46;--bad:#d9332b}
+@media(prefers-color-scheme:dark){:root{--bg:#10171e;--card:#18222c;--tx:#e6edf3;--bd:#2c3b49}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);font-size:14px}
+header{background:linear-gradient(#35a6dc,var(--pri2));color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+nav{display:flex;gap:4px;overflow-x:auto;background:var(--pri2)}nav a{color:#fff;padding:10px 14px;text-decoration:none;white-space:nowrap;cursor:pointer}
+nav a.on{background:var(--pri)}main{padding:10px;max-width:1200px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:12px}
+input,select,textarea,button{width:100%;padding:9px;margin:3px 0 8px;border:1px solid var(--bd);border-radius:5px;font-size:15px;background:var(--card);color:var(--tx)}
+button{background:var(--pri);color:#fff;border:0;cursor:pointer;width:auto;padding:9px 14px}button.g{background:#6b7c8c}button.sm{padding:3px 8px;font-size:12px;margin:2px 0 0}
+.cards{display:flex;gap:8px;flex-wrap:wrap}.bal{background:#111;color:#fff;border-radius:5px;padding:6px 10px}.bal b{color:#7fd1ff}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th{background:#bfe3f5;color:#123;text-align:left}
+td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer;font-size:17px;margin-right:6px}
+.tg{display:inline-block;width:42px;padding:3px 0;text-align:center;border-radius:12px;color:#fff;cursor:pointer;font-size:12px}.on1{background:var(--ok)}.off1{background:var(--bad)}
+.badge{padding:2px 8px;border-radius:10px;color:#fff;font-size:12px}
+.modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 8px;z-index:9}
+.mb{background:var(--card);border-radius:8px;width:100%;max-width:640px;overflow:hidden}.mh{background:linear-gradient(#35a6dc,var(--pri2));color:#fff;padding:12px;text-align:center;position:relative}
+.mh i{position:absolute;right:12px;cursor:pointer;font-style:normal}.mc{padding:12px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 12px}
+.row{display:flex;gap:6px;align-items:center}.row input{width:auto;margin:0}.hint{color:var(--bad);font-size:12px}.muted{opacity:.75;font-size:12px}
+.plan-list{max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.plan-item{border:1px solid var(--bd);border-radius:6px;padding:8px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.plan-item:hover,.plan-item.sel{border-color:var(--pri);background:rgba(42,143,196,.09)}
+.plan-amt{font-weight:700;color:var(--pri);white-space:nowrap}
+#toast{position:fixed;top:10px;right:10px;z-index:99}#toast div{background:var(--ok);color:#fff;padding:10px 14px;border-radius:5px;margin-bottom:6px}
+</style></head><body>
+<div id="toast"></div>
+<header><b>Lapu Robotic Exchange</b><span><span id="wal"></span> <a href="#" onclick="logout()" style="color:#fff">Logout</a></span></header>
+<div id="login" class="card" style="max-width:360px;margin:30px auto"><h3>Login</h3><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password">
+<button onclick="auth('login')">Login</button> <button class="g" onclick="auth('register')">Register</button></div>
+<div id="app" hidden><nav><a id="n-home" onclick="go('home')">Lapu</a><a id="n-rech" onclick="go('rech')">Recharge</a><a id="n-plans" onclick="go('plans')">Plans</a><a id="n-rep" onclick="go('rep')">OP Report</a><a id="n-day" onclick="go('day')">Daybook</a></nav>
+<main>
+<section id="home"><div class="cards" id="sum"></div>
+<div class="card"><div class="filters"><input id="fs" placeholder="Search here"><select id="fo"></select><input id="fn" placeholder="Lapu Number">
+<select id="fst"><option value="">Status</option><option>Active</option><option>Inactive</option></select><select id="fd"></select><select id="fc"></select></div>
+<button onclick="loadLapus()">Search</button> <button class="g" onclick="clr()">Clear</button> <button onclick="openLapu()">+ Add Lapu</button></div>
+<div class="card w"><table id="lt"></table></div></section>
+<section id="rech" hidden><div class="two">
+<div class="card"><h3>Recharge</h3><select id="ro" onchange="loadRechPlans()"></select><select id="rc" onchange="loadRechPlans()"></select>
+<select id="rp" onchange="pickPlan()"><option value="">Select Plan (or enter amount manually)</option></select>
+<input id="m" placeholder="Mobile / Smart card number"><input id="am" type="number" step="0.01" placeholder="Amount">
+<div id="pdesc-hint" class="muted" style="margin-bottom:6px"></div>
+<div class="row"><input type="checkbox" id="rr"><label>Roaming</label></div><br><button onclick="recharge()">Recharge</button></div>
+<div class="card"><h3>Available Plans</h3>
+<div class="filters"><select id="rpt" onchange="loadRechPlans()"></select><input id="rps" placeholder="Filter plan / amount" oninput="loadRechPlans()"></div>
+<div id="rpl" class="plan-list"></div></div>
+</div>
+<div class="card w"><table id="ht"></table></div></section>
+<section id="plans" hidden><div class="card"><div class="filters">
+<input id="pfs" placeholder="Search description / validity / amount"><select id="pfo"></select><select id="pfc"></select><select id="pft"></select></div>
+<button onclick="loadPlans()">Search</button> <button class="g" onclick="clrPlans()">Clear</button> <button onclick="openPlan()">+ Add Plan</button></div>
+<div class="card w"><table id="pt"></table></div></section>
+<section id="rep" hidden><div class="card w"><table id="rt"></table></div></section>
+<section id="day" hidden><div class="card w"><table id="dt"></table></div></section></main></div>
+
+<div class="modal" id="lm"><div class="mb"><div class="mh"><span id="lt2">Add Lapu</span><i onclick="cm('lm')">✕</i></div><div class="mc two">
+<div><label>Operator *</label><select id="op" onchange="opChange()"></select>
+<label>Circle *</label><select id="ci"></select>
+<label id="lblpw">App Login Password *</label><input id="ap">
+<label>Daily Home</label><div class="row"><input type="checkbox" id="rh" checked><span class="hint">Uncheck to stop resetting home limit daily</span></div><input id="dh" type="number" value="0">
+<label>Block Limit</label><input id="bl" type="number" value="0">
+<label>Remark *</label><textarea id="rm" rows="2"></textarea></div>
+<div><label>Device *</label><select id="dev"></select><a href="#" onclick="genDev();return false">Generate Device</a><br>
+<label>Lapu Number *</label><input id="num" inputmode="numeric">
+<label id="lblpin">App Recharge PIN *</label><input id="pin">
+<label>Daily Roaming Limit</label><div class="row"><input type="checkbox" id="rrr" checked><span class="hint">Uncheck to stop resetting roaming limit daily</span></div><input id="dr" type="number" value="0">
+<label>Dealer</label><select id="de"></select> <a href="#" onclick="newDealer();return false">+ dealer</a><br>
+<label>Lapu Margin</label><input id="mg" type="number" value="0"></div></div>
+<div style="padding:0 12px 12px"><button id="sv" onclick="saveLapu()">Add Lapu</button></div></div></div>
+
+<div class="modal" id="pm"><div class="mb" style="max-width:480px"><div class="mh"><span id="pt2">Add Plan</span><i onclick="cm('pm')">✕</i></div><div class="mc">
+<label>Operator *</label><select id="pop"></select>
+<label>Circle (leave blank for All Circles)</label><select id="pci"></select>
+<label>Plan Type</label><select id="ppt"></select>
+<label>Amount (₹) *</label><input id="pam" type="number" step="0.01" placeholder="e.g. 299">
+<label>Validity</label><input id="pval" placeholder="e.g. 28 Days / 1 Month">
+<label>Description *</label><textarea id="pdesc" rows="2" placeholder="Benefits / pack details"></textarea>
+<button id="psv" onclick="savePlan()">Add Plan</button></div></div></div>
+
+<div class="modal" id="om"><div class="mb" style="max-width:420px"><div class="mh">Login OTP<i onclick="cm('om')">✕</i></div><div class="mc">
+<p>Please enter the OTP sent to <b id="on"></b></p><input id="ov" placeholder="Enter OTP..." inputmode="numeric"><div id="oe" class="hint" style="min-height:16px;margin-bottom:6px"></div><button onclick="subOtp()">Submit OTP</button> <button class="g" onclick="cancelOtp()">Cancel Task</button></div></div></div>
+
+<script>
+const API=new URL("../backend/api.php",location.href).href;let T=localStorage.getItem("t")||"",OTP=null,EDIT=null,PEDIT=null,RECH_PLANS={},ALL_PLANS={};
+const OPS=["AIRTEL","AIRTEL DTH","VODAFONEIDEA","JIO","JIO LITE","BSNL","SUN DIRECT","DISH TV","TATASKY"];
+const CIR=["ANDHRA PRADESH","ASSAM","BIHAR","CHENNAI","CHHATTISGARH","DELHI","GUJARAT","HARYANA","HIMACHAL PRADESH","JAMMU KASHMIR","JHARKHAND","KARNATAKA","KERALA","KOLKATA","MADHYA PRADESH","MAHARASHTRA","MUMBAI","NESA","ORISSA","PUNJAB","RAJASTHAN","TAMIL NADU","UP EAST","UP WEST","WEST BENGAL"];
+const PTYPES=["Popular","Unlimited","Data","Topup","DTH Pack","Roaming"];
+const APPN={"AIRTEL":"Mitra App","AIRTEL DTH":"Mitra App","VODAFONEIDEA":"VI App","SUN DIRECT":"Reseller Buzz App"};
+const $=i=>document.getElementById(i),opt=(a,h)=>`<option value="">${h}</option>`+a.map(x=>`<option>${x}</option>`).join("");
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(m){const d=document.createElement("div");d.textContent=m;$("toast").append(d);setTimeout(()=>d.remove(),3500)}
+async function api(p,m="GET",b){const [route,query]=p.split("?",2),url=new URL(API);url.searchParams.set("path",route);if(query)new URLSearchParams(query).forEach((v,k)=>url.searchParams.set(k,v));const r=await fetch(url,{method:m,headers:{"Content-Type":"application/json",Authorization:"Bearer "+T},body:b?JSON.stringify(b):undefined});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"Error");return d}
+const A=async(...a)=>{try{return await api(...a)}catch(e){toast("⚠ "+e.message)}};
+function cm(i){$(i).style.display="none"} function sm(i){$(i).style.display="flex"}
+async function auth(k){try{const d=await api("/auth/"+k,"POST",{username:$("u").value,password:$("p").value});T=d.token;localStorage.setItem("t",T);init()}catch(e){toast(e.message)}}
+function logout(){localStorage.removeItem("t");location.reload()}
+function go(s){["home","rech","plans","rep","day"].forEach(x=>{$(x).hidden=x!=s;$("n-"+x).className=x==s?"on":""});({home:loadLapus,rech:openRech,plans:loadPlans,rep:loadHist,day:loadDay})[s]()}
+function clr(){["fs","fn"].forEach(i=>$(i).value="");["fo","fst","fd","fc"].forEach(i=>$(i).selectedIndex=0);loadLapus()}
+async function loadSum(){const s=await api("/summary");$("sum").innerHTML=s.map(x=>`<div class="bal">${x.operator}: <b>${(+x.balance).toFixed(2)}</b> (${x.lapus})</div>`).join("")}
+async function loadLapus(){await loadSum();const p=new URLSearchParams({search:$("fs").value||$("fn").value,operator:$("fo").value,status:$("fst").value,dealer_id:$("fd").value||0,circle:$("fc").value});
+ const ls=await api("/lapus?"+p);const tg=(v,f,id)=>`<span class="tg ${v?"on1":"off1"}" onclick="tgl(${id},'${f}')">${v?"On":"Off"}</span>`;
+ $("lt").innerHTML="<tr><th>#</th><th>Action</th><th>Rom</th><th>Active</th><th>Lapu Number</th><th>Operator</th><th>Circle</th><th>Home Used/Limit</th><th>Roam Used/Limit</th><th>Balance</th><th>Block</th><th>Login</th><th>Last task</th><th>Device</th><th>Dealer</th><th>Remark</th></tr>"+
+ ls.map((l,i)=>{
+  const st=l.last_task_status||"";
+  const busy=["pending","processing","otp_needed"].includes(st);
+  const badge=st==="success"?"on1":(st==="failed"?"off1":"");
+  const lt=l.last_task_id?`<span class="badge ${badge}" style="${badge?"":"background:#6b7c8c"}">${esc(l.last_task_kind)}: ${esc(st)}</span>${l.last_task_note?`<div class="muted">${esc(l.last_task_note)}</div>`:""}${busy?`<div><button class="g sm" onclick="cancelTask(${l.last_task_id})">Cancel</button></div>`:""}`:`<span class="muted">—</span>`;
+  return `<tr><td>${i+1}</td><td class="act"><span title="Edit" onclick='openLapu(${JSON.stringify(l)})'>✏️</span><span title="Login (OTP)" onclick="lapuTask(${l.id},'login')">🔐</span><span title="Balance check" onclick="lapuTask(${l.id},'balance')">🔄</span><span title="Pin update" onclick="pinUp(${l.id})">🔑</span><span title="Delete" onclick="delLapu(${l.id})">🗑️</span></td>
+ <td>${tg(l.rom_allow,'rom_allow',l.id)}</td><td>${tg(l.active,'active',l.id)}</td><td>${l.number}</td><td>${l.operator}</td><td>${l.circle}</td><td>${l.used_home}/${l.daily_home}</td><td>${l.used_roam}/${l.daily_roam}</td><td>${l.balance}</td><td>${l.block_limit}</td>
+ <td><span class="badge ${l.login_status=="logged_in"?"on1":"off1"}">${l.login_status=="logged_in"?"Logged in":"Logged out"}</span></td><td>${lt}</td><td><span title="${esc(l.device_online?"Robot online":"Robot offline")}${l.last_seen?" (last seen: "+esc(l.last_seen)+")":""}" style="color:${l.device_online?"var(--ok)":"var(--bad)"};font-size:15px">●</span> ${esc(l.device)}</td><td>${l.dealer||""}</td><td>${l.remark||""}</td></tr>`;}).join("")}
+async function tgl(id,f){await A(`/lapus/${id}/toggle?field=${f}`,"PATCH");loadLapus()}
+async function lapuTask(id,k){const r=await A(`/lapus/${id}/${k}`,"POST");if(r)toast(r.message);loadLapus();poll()}
+async function cancelTask(id){const r=await A(`/task/${id}/cancel`,"POST");if(r){toast(r.message||"Cancelled");loadLapus();loadHist();me()}}
+async function pinUp(id){const p=prompt("New recharge PIN");if(p){await A(`/lapus/${id}/pin`,"POST",{pin:p});toast("Pin updated")}}
+async function delLapu(id){if(confirm("Delete this Lapu?")){await A("/lapus/"+id,"DELETE");loadLapus()}}
+function opChange(){const n=APPN[$("op").value]||"App";$("lblpw").textContent=n+" Login Password *";$("lblpin").textContent=n+" Recharge Pin *";loadDev()}
+async function loadDev(){const d=await api("/devices?operator="+encodeURIComponent($("op").value));$("dev").innerHTML=opt(d.map(x=>x.code),"Select Device")}
+async function genDev(){if(!$("op").value)return toast("Select operator first");const d=await A("/devices/generate?operator="+encodeURIComponent($("op").value),"POST");
+ if(d){prompt("Device created. SAVE this agent key for robot.json / robot.php (shown once):",d.code+" | "+d.agent_key);loadDev()}}
+async function newDealer(){const n=prompt("Dealer name");if(n){await A("/dealers?name="+encodeURIComponent(n),"POST");loadDealers()}}
+async function loadDealers(){const d=await api("/dealers");$("de").innerHTML=`<option value="">Select Dealer</option>`+d.map(x=>`<option value="${x.id}">${x.name}</option>`).join("");$("fd").innerHTML=`<option value="">Dealer</option>`+d.map(x=>`<option value="${x.id}">${x.name}</option>`).join("")}
+async function openLapu(l){EDIT=l?l.id:null;$("lt2").textContent=l?"Edit Lapu":"Add Lapu";$("sv").textContent=l?"Save":"Add Lapu";
+ $("op").value=l?l.operator:"";opChange();await loadDev();if(l)$("dev").value=l.device;$("ci").value=l?l.circle:"";$("num").value=l?l.number:"";$("ap").value="";$("pin").value="";
+ $("dh").value=l?l.daily_home:0;$("dr").value=l?l.daily_roam:0;$("bl").value=l?l.block_limit:0;$("mg").value=l?l.margin:0;$("rm").value=l?l.remark:"";sm("lm")}
+async function saveLapu(){const b={operator:$("op").value,device_code:$("dev").value,circle:$("ci").value,number:$("num").value,app_password:$("ap").value,pin:$("pin").value,
+ daily_home:+$("dh").value,daily_roam:+$("dr").value,reset_home:$("rh").checked,reset_roam:$("rrr").checked,block_limit:+$("bl").value,dealer_id:$("de").value?+$("de").value:null,remark:$("rm").value,margin:+$("mg").value};
+ if(!b.operator||!b.circle||!b.number||!b.remark.trim())return toast("Fill all * fields (Remark is required)");
+ const r=await A(EDIT?"/lapus/"+EDIT:"/lapus",EDIT?"PUT":"POST",b);if(r){toast(r.message||"Saved");cm("lm");loadLapus()}}
+async function openRech(){await loadRechPlans();await loadHist()}
+async function loadRechPlans(){
+ const p=new URLSearchParams({operator:$("ro").value,circle:$("rc").value,plan_type:$("rpt").value,search:$("rps").value});
+ const rows=await api("/plans?"+p);RECH_PLANS={};rows.forEach(x=>RECH_PLANS[x.id]=x);
+ const prev=$("rp").value;
+ $("rp").innerHTML=`<option value="">Select Plan (or enter amount manually)</option>`+rows.map(x=>`<option value="${x.id}">₹${x.amount} - ${esc(x.plan_type)}${x.validity?" ("+esc(x.validity)+")":""} - ${esc(x.description)}</option>`).join("");
+ if(RECH_PLANS[prev])$("rp").value=prev;
+ $("rpl").innerHTML=rows.length?rows.map(x=>`<div class="plan-item ${$("rp").value==String(x.id)?"sel":""}" data-pid="${x.id}" onclick="pickPlan(${x.id})"><div><b>${esc(x.operator)}</b> · <span class="muted">${esc(x.plan_type)}${x.validity?" · "+esc(x.validity):""}${x.circle?" · "+esc(x.circle):""}</span><div class="muted">${esc(x.description)}</div></div><div class="plan-amt">₹${x.amount}</div></div>`).join(""):'<div class="muted">No matching plans. Enter amount manually or add plans in the Plans tab.</div>';
+}
+function pickPlan(id){
+ const pid=id!==undefined?String(id):$("rp").value;$("rp").value=pid;
+ const p=RECH_PLANS[pid];
+ if(p){$("am").value=p.amount;$("pdesc-hint").textContent=`Selected: ₹${p.amount}${p.validity?" ("+p.validity+")":""} — ${p.description}`}
+ else{$("pdesc-hint").textContent=""}
+ document.querySelectorAll("#rpl .plan-item").forEach(el=>el.classList.toggle("sel",el.dataset.pid===pid));
+}
+function clrPlans(){$("pfs").value="";["pfo","pfc","pft"].forEach(i=>$(i).selectedIndex=0);loadPlans()}
+async function loadPlans(){
+ const p=new URLSearchParams({include_inactive:"1",search:$("pfs").value,operator:$("pfo").value,circle:$("pfc").value,plan_type:$("pft").value});
+ const rows=await api("/plans?"+p);ALL_PLANS={};rows.forEach(x=>ALL_PLANS[x.id]=x);
+ $("pt").innerHTML="<tr><th>#</th><th>Action</th><th>Active</th><th>Operator</th><th>Circle</th><th>Type</th><th>Amount</th><th>Validity</th><th>Description</th></tr>"+
+ rows.map((x,i)=>`<tr><td>${i+1}</td><td class="act">${x.can_edit?`<span title="Edit" onclick="openPlan(${x.id})">✏️</span><span title="Delete" onclick="delPlan(${x.id})">🗑️</span>`:`<span class="muted" title="Default plan">🔒</span>`}</td>
+ <td>${x.can_edit?`<span class="tg ${x.active?"on1":"off1"}" onclick="tglPlan(${x.id})">${x.active?"On":"Off"}</span>`:`<span class="badge ${x.active?"on1":"off1"}">${x.active?"On":"Off"}</span>`}</td>
+ <td>${esc(x.operator)}</td><td>${esc(x.circle||"All Circles")}</td><td>${esc(x.plan_type)}</td><td>₹${x.amount}</td><td>${esc(x.validity)}</td><td>${esc(x.description)}</td></tr>`).join("");
+}
+function openPlan(id){
+ const p=id?ALL_PLANS[id]:null;PEDIT=p?p.id:null;
+ $("pt2").textContent=p?"Edit Plan":"Add Plan";$("psv").textContent=p?"Save":"Add Plan";
+ $("pop").value=p?p.operator:($("pfo").value||"");$("pci").value=p?p.circle:"";$("ppt").value=p?p.plan_type:"Popular";
+ $("pam").value=p?p.amount:"";$("pval").value=p?p.validity:"";$("pdesc").value=p?p.description:"";sm("pm");
+}
+async function savePlan(){
+ const b={operator:$("pop").value,circle:$("pci").value,plan_type:$("ppt").value,amount:+$("pam").value,validity:$("pval").value,description:$("pdesc").value};
+ if(!b.operator||!(b.amount>0)||!b.description.trim())return toast("Operator, positive amount, and description are required");
+ const r=await A(PEDIT?"/plans/"+PEDIT:"/plans",PEDIT?"PUT":"POST",b);
+ if(r){toast(r.message||"Saved");cm("pm");loadPlans()}
+}
+async function tglPlan(id){await A(`/plans/${id}/toggle`,"PATCH");loadPlans()}
+async function delPlan(id){if(confirm("Delete this plan?")){await A("/plans/"+id,"DELETE");loadPlans()}}
+async function recharge(){const r=await A("/recharge","POST",{mobile:$("m").value,operator:$("ro").value,circle:$("rc").value,amount:+$("am").value,is_roaming:$("rr").checked,client_ref:crypto.randomUUID()});if(r){toast("Recharge queued");loadHist();me()}}
+async function loadHist(){const h=await api("/recharges");const rows="<tr><th>#</th><th>Mobile/Card</th><th>Operator</th><th>Lapu</th><th>₹</th><th>Status</th><th>Time</th></tr>"+h.map(x=>{const busy=["pending","processing","otp_needed"].includes(x.status);return `<tr><td>${x.id}</td><td>${esc(x.mobile)}</td><td>${esc(x.operator)}</td><td>${esc(x.lapu||"")}</td><td>${x.amount}</td><td>${esc(x.status)}${x.operator_ref?` <span class="muted">(${esc(x.operator_ref)})</span>`:""}${busy?` <button class="g sm" onclick="cancelTask(${x.id})">Cancel</button>`:""}</td><td>${(x.created_at||"").slice(0,16)}</td></tr>`}).join("");$("ht").innerHTML=rows;$("rt").innerHTML=rows}
+async function loadDay(){const d=await api("/daybook");$("dt").innerHTML="<tr><th>Time</th><th>Type</th><th>Amount</th><th>Balance</th><th>Note</th></tr>"+d.map(x=>`<tr><td>${(x.created_at||"").slice(0,16)}</td><td>${x.kind}</td><td>${x.amount}</td><td>${x.balance_after}</td><td>${x.note||""}</td></tr>`).join("")}
+// live OTP: robot asks -> modal pops -> user types -> robot continues
+async function poll(){try{const p=await api("/otp-pending");if(p.length&&(!OTP||OTP.id!==p[0].id)){OTP=p[0];$("on").textContent=OTP.number;$("ov").value="";$("oe").textContent="";sm("om")}if(!p.length&&OTP){OTP=null;cm("om");loadLapus()}}catch(e){}}
+async function subOtp(){if(!OTP)return;const otp=$("ov").value.trim();if(!otp){$("oe").textContent="OTP is required";return}$("oe").textContent="";try{await api(`/recharge/${OTP.id}/otp`,"POST",{otp});toast("OTP submitted, please wait");OTP=null;cm("om");setTimeout(()=>{loadLapus();me()},4000)}catch(e){$("oe").textContent=e.message;toast("⚠ "+e.message)}}
+async function cancelOtp(){if(!OTP)return;try{const r=await api(`/task/${OTP.id}/cancel`,"POST");toast(r.message||"Task cancelled");OTP=null;cm("om");loadLapus()}catch(e){$("oe").textContent=e.message;toast("⚠ "+e.message)}}
+async function me(){const m=await api("/me");$("wal").textContent="₹"+m.wallet}
+async function init(){try{await me()}catch(e){return}$("login").hidden=true;$("app").hidden=false;
+ const ops=opt(OPS,"Select Operator");$("op").innerHTML=ops;$("fo").innerHTML=opt(OPS,"Select Operator");$("ro").innerHTML=opt(OPS,"Operator");$("pfo").innerHTML=opt(OPS,"All Operators");$("pop").innerHTML=ops;
+ $("ci").innerHTML=opt(CIR,"Select Circle");$("fc").innerHTML=opt(CIR,"Circle");$("rc").innerHTML=opt(CIR,"Circle");$("pfc").innerHTML=opt(CIR,"All Circles");$("pci").innerHTML=opt(CIR,"All Circles");
+ $("rpt").innerHTML=opt(PTYPES,"All Types");$("pft").innerHTML=opt(PTYPES,"All Types");$("ppt").innerHTML=PTYPES.map(x=>`<option>${x}</option>`).join("");
+ await loadDealers();go("home");setInterval(poll,2500);setInterval(()=>{if(!$("home").hidden&&!OTP)loadLapus()},5000)}
+if(T)init();
+</script></body></html>

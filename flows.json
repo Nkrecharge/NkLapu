@@ -1,0 +1,317 @@
+{
+  "AIRTEL": {
+    "package": "com.airtel.agilelabs.retailerapp",
+    "note": "Captured on Mitra v7.04(704). Developer options can trigger SecurityAlertActivity on this app.",
+    "flows": {
+      "login": [
+        { "action": "start_app", "name": "start_mitra", "wait": 4 },
+        {
+          "action": "if_exists",
+          "name": "dismiss_session_dialog",
+          "timeout": 2,
+          "match": { "any_text_contains": ["session is not valid", "Please login again"] },
+          "then": [
+            { "action": "click", "name": "close_session_dialog", "match": { "text_regex": "/^close$/i" } },
+            { "action": "wait", "seconds": 1 }
+          ]
+        },
+        {
+          "action": "if_exists",
+          "name": "already_logged_in",
+          "timeout": 5,
+          "match": { "all_text_contains": ["RECHARGE", "MY TRANSACTIONS"] },
+          "then": [
+            { "action": "result", "status": "success" }
+          ]
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_mitra_login_screen",
+          "timeout": 12,
+          "dismiss_if": [
+            {
+              "match": { "any_text_contains": ["session is not valid", "Please login again"] },
+              "click": { "text_regex": "/^close$/i" }
+            }
+          ],
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etLapuNumber" }
+        },
+        {
+          "action": "set",
+          "name": "enter_lapu_number",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etLapuNumber" },
+          "value": "{{lapu_number}}"
+        },
+        {
+          "action": "click",
+          "name": "submit_lapu_number",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/btnSubmit" }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_mitra_otp_screen",
+          "timeout": 20,
+          "dismiss_if": [
+            {
+              "match": { "any_text_contains": ["session is not valid", "Please login again"] },
+              "click": { "text_regex": "/^close$/i" }
+            }
+          ],
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etOTPDigit" }
+        },
+        { "action": "otp", "name": "wait_panel_otp", "timeout": 180 },
+        {
+          "action": "set",
+          "name": "enter_otp",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etOTPDigit" },
+          "value": "{{otp}}"
+        },
+        {
+          "action": "set",
+          "name": "enter_4digit_password",
+          "require_var": "app_password",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etPassword" },
+          "value": "{{app_password}}"
+        },
+        {
+          "action": "click",
+          "name": "submit_otp_and_password",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/btnSubmit" }
+        },
+        {
+          "action": "expect",
+          "name": "confirm_mitra_home",
+          "timeout": 20,
+          "dismiss_if": [
+            {
+              "match": { "any_text_contains": ["session is not valid", "Please login again"] },
+              "click": { "text_regex": "/^close$/i" }
+            }
+          ],
+          "match": { "all_text_contains": ["RECHARGE", "MY TRANSACTIONS"] }
+        },
+        { "action": "result", "status": "success" }
+      ],
+      "balance": [
+        { "action": "include", "flow": "login" },
+        {
+          "action": "click",
+          "name": "open_recharge",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/title_text", "text": "RECHARGE" }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_recharge_screen",
+          "timeout": 10,
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etCustomerNumber" }
+        },
+        {
+          "action": "if_exists",
+          "name": "tap_get_balance",
+          "timeout": 2,
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/tvGetBalance" },
+          "then": [
+            {
+              "action": "click",
+              "name": "click_get_balance",
+              "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/tvGetBalance" }
+            }
+          ]
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_current_balance",
+          "timeout": 10,
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/tvCurrenBalance" }
+        },
+        { "action": "read_balance", "name": "read_balance", "regex": "/₹\\s*([\\d,]+(?:\\.\\d+)?)/u" },
+        { "action": "result", "status": "success" }
+      ],
+      "recharge": [
+        { "action": "include", "flow": "login" },
+        {
+          "action": "click",
+          "name": "open_recharge",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/title_text", "text": "RECHARGE" }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_recharge_screen",
+          "timeout": 10,
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etCustomerNumber" }
+        },
+        {
+          "action": "set",
+          "name": "enter_customer_number",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etCustomerNumber" },
+          "value": "{{mobile}}"
+        },
+        {
+          "action": "set",
+          "name": "enter_amount",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etPlan" },
+          "value": "{{amount}}"
+        },
+        {
+          "action": "expect",
+          "name": "guard_post_submit_unverified",
+          "timeout": 1,
+          "match": { "text": "__AIRTEL_POST_SUBMIT_NOT_YET_CAPTURED__" }
+        },
+        {
+          "action": "click",
+          "name": "submit_recharge",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/btnRechargeSubmitV2" }
+        },
+        {
+          "action": "poll_result",
+          "name": "poll_recharge_result",
+          "timeout": 40,
+          "success_any": ["success"],
+          "fail_any": ["fail", "insufficient", "invalid", "error"]
+        }
+      ]
+    }
+  },
+  "AIRTEL DTH": {
+    "alias": "AIRTEL"
+  },
+  "SUN DIRECT": {
+    "package": "com.sundirect.rbuzz.retailerapp",
+    "flows": {
+      "login": [
+        { "action": "start_app", "name": "start_sun_direct", "wait": 5 },
+        {
+          "action": "if_exists",
+          "name": "login_if_prompted",
+          "timeout": 2,
+          "match": { "text": "LOGIN" },
+          "then": [
+            {
+              "action": "set",
+              "name": "enter_lapu_number",
+              "match": { "class": "android.widget.EditText", "index": 0 },
+              "value": "{{lapu_number}}"
+            },
+            {
+              "action": "set",
+              "name": "enter_app_password",
+              "require_var": "app_password",
+              "match": { "class": "android.widget.EditText", "index": 1 },
+              "value": "{{app_password}}"
+            },
+            {
+              "action": "click",
+              "name": "tap_login",
+              "match": { "text": "LOGIN" }
+            },
+            { "action": "wait", "seconds": 4 },
+            {
+              "action": "if_exists",
+              "name": "handle_login_otp",
+              "timeout": 2,
+              "match": { "min_edits": 1, "text_regex": "/otp/i" },
+              "then": [
+                { "action": "otp", "name": "wait_panel_otp", "timeout": 180 },
+                {
+                  "action": "set",
+                  "name": "enter_otp",
+                  "match": { "class": "android.widget.EditText", "index": 0 },
+                  "value": "{{otp}}"
+                },
+                {
+                  "action": "click",
+                  "name": "submit_otp",
+                  "match": { "text_regex": "/^(verify|submit|ok|login)$/i" }
+                },
+                { "action": "wait", "seconds": 4 }
+              ]
+            }
+          ]
+        },
+        {
+          "action": "expect",
+          "name": "confirm_home",
+          "timeout": 10,
+          "match": { "text_contains": "Welcome" }
+        },
+        { "action": "result", "status": "success" }
+      ],
+      "balance": [
+        { "action": "include", "flow": "login" },
+        { "action": "read_balance", "name": "read_balance", "regex": "/₹\\s*([\\d.]+)/u" },
+        { "action": "result", "status": "success" }
+      ],
+      "recharge": [
+        { "action": "include", "flow": "login" },
+        { "action": "click", "name": "open_recharge", "match": { "text": "RECHARGE", "index": 0 } },
+        { "action": "wait", "seconds": 2 },
+        { "action": "click", "name": "select_smc", "match": { "text_contains": "SMC" } },
+        { "action": "wait", "seconds": 1 },
+        {
+          "action": "set",
+          "name": "enter_customer_number",
+          "match": { "class": "android.widget.EditText", "index": 0 },
+          "value": "{{mobile}}"
+        },
+        {
+          "action": "set",
+          "name": "enter_amount",
+          "match": { "class": "android.widget.EditText", "index": 1 },
+          "value": "{{amount}}"
+        },
+        { "action": "click", "name": "submit_recharge", "match": { "text": "SUBMIT" } },
+        { "action": "wait", "seconds": 3 },
+        {
+          "action": "if_exists",
+          "name": "confirm_pin_if_prompted",
+          "when_var": "pin",
+          "timeout": 2,
+          "match": { "min_edits": 1, "text_regex": "/(pin|mpin|tpin)/i" },
+          "then": [
+            {
+              "action": "set",
+              "name": "enter_pin",
+              "match": { "class": "android.widget.EditText", "index": 0 },
+              "value": "{{pin}}"
+            },
+            {
+              "action": "click",
+              "name": "confirm_pin",
+              "match": { "text_regex": "/^(confirm|submit|ok|proceed|verify)$/i" }
+            },
+            { "action": "wait", "seconds": 2 }
+          ]
+        },
+        {
+          "action": "if_exists",
+          "name": "handle_recharge_otp",
+          "timeout": 2,
+          "match": { "min_edits": 1, "text_regex": "/otp/i" },
+          "then": [
+            { "action": "otp", "name": "wait_panel_otp", "timeout": 180 },
+            {
+              "action": "set",
+              "name": "enter_otp",
+              "match": { "class": "android.widget.EditText", "index": 0 },
+              "value": "{{otp}}"
+            },
+            {
+              "action": "click",
+              "name": "submit_otp",
+              "match": { "text_regex": "/^(verify|submit|ok|login)$/i" }
+            },
+            { "action": "wait", "seconds": 4 }
+          ]
+        },
+        {
+          "action": "poll_result",
+          "name": "poll_recharge_result",
+          "timeout": 40,
+          "success_any": ["success"],
+          "fail_any": ["fail", "insufficient", "invalid", "error"]
+        }
+      ]
+    }
+  }
+}

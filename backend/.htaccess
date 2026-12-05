@@ -1,0 +1,3 @@
+<Files ".lapu-secret">
+    Require all denied
+</Files>

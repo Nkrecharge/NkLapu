@@ -1,0 +1,17 @@
+# Secrets & machine-specific config
+backend/.lapu-secret
+robot.json
+.env
+
+# Runtime logs & failure captures
+logs/
+
+# Pulled Android APKs & archives
+sd-apk/
+*.apk
+*.tgz
+*.zip
+
+# Local agent/session metadata
+.agents/
+.gravitas/
