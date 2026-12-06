@@ -925,6 +925,8 @@ function runSelfTest(): void
     assert(sdExtractBalance('Welcome Balance ₹ 2,646.4') === 2646.4, 'Sun Direct balance parser failed');
     assert(sdIsLoggedOut(simplexml_load_string('<h><EditText resource-id="com.sundirect.rbuzz.retailerapp:id/login_tpin"/></h>')), 'Quick-login screen must be detected as logged out');
     assert(!sdIsLoggedOut(simplexml_load_string('<h><TextView text="RECHARGE"/></h>')), 'Home screen must not be detected as logged out');
+    $noPopupXml = simplexml_load_string('<h><TextView text="RECHARGE"/></h>');
+    assert(sdDismissResultPopup('http://127.0.0.1:4723', 'test', $noPopupXml) === $noPopupXml, 'Popup helper must be a no-op without Status:');
 
     echo "robot.php self-test PASS\n";
 }
@@ -1124,6 +1126,21 @@ function sdEnsureApp(RobotConfig $cfg, string $base, string $sid): SimpleXMLElem
     return sdScreenXml($base, $sid);
 }
 
+function sdDismissResultPopup(string $base, string $sid, SimpleXMLElement $xml): SimpleXMLElement
+{
+    if (!str_contains(sdAllText($xml), 'Status:')) {
+        return $xml;
+    }
+    $xp = '//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/close" or @resource-id="com.sundirect.rbuzz.retailerapp:id/close_mini"]';
+    if (!$xml->xpath($xp)) {
+        return $xml;
+    }
+    $btn = sdFind($base, $sid, $xp, 3);
+    sdApi($base, 'POST', "/session/{$sid}/element/{$btn}/click", []);
+    sleep(1);
+    return sdScreenXml($base, $sid);
+}
+
 function sdIsLoggedOut(SimpleXMLElement $xml): bool
 {
     return (bool)$xml->xpath(
@@ -1208,7 +1225,7 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
             'appium:settings[waitForIdleTimeout]' => 0,
         ]]])['sessionId'];
 
-        $xml = sdEnsureApp($cfg, $base, $sid);
+        $xml = sdDismissResultPopup($base, $sid, sdEnsureApp($cfg, $base, $sid));
         if ($kind === 'login') {
             return sdPerformLogin($base, $sid, $job, $step);
         }
@@ -1308,6 +1325,11 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
         $record(['key' => $key, 'card_end' => substr($smc, -4)] + $res);
 
         if ($res['result'] === 'SUCCESS') {
+            try {
+                sdDismissResultPopup($base, $sid, sdScreenXml($base, $sid));
+            } catch (RuntimeException $e) {
+                // Already recorded success; keep result even if popup close fails.
+            }
             $bal = isset($res['balance']) ? (float)$res['balance'] : null;
             return ['success', $bal, "TOPUP_SUCCESS Txnid:{$res['txn_id']}"];
         }
