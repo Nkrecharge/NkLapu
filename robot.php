@@ -1044,8 +1044,13 @@ function main(array $argv): int
 
 function sdApi(string $base, string $method, string $path, ?array $body = null)
 {
-    $ch = curl_init($base . $path);
+    static $ch = null;
+    if ($ch === null) {
+        $ch = curl_init();
+    }
+    curl_reset($ch);
     curl_setopt_array($ch, [
+        CURLOPT_URL => $base . $path,
         CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 120,
@@ -1142,10 +1147,10 @@ function sdHideKeyboard(string $base, string $sid): void
     }
 }
 
-function sdEnsureApp(RobotConfig $cfg, string $base, string $sid): SimpleXMLElement
+function sdEnsureApp(RobotConfig $cfg, string $base, string $sid, ?SimpleXMLElement $xml = null): SimpleXMLElement
 {
     $pkg = 'com.sundirect.rbuzz.retailerapp';
-    $xml = sdScreenXml($base, $sid);
+    $xml ??= sdScreenXml($base, $sid);
     if ($xml->xpath('//*[@package="' . $pkg . '"]')) {
         return $xml;
     }
@@ -1199,16 +1204,17 @@ function sdOpenRechargeScreen(RobotConfig $cfg, string $base, string $sid, Simpl
         sleep(2);
         $xml = sdDismissResultPopup($base, $sid, sdScreenXml($base, $sid));
     }
+    if ($xml->xpath('//android.widget.EditText[starts-with(@hint,"Smart Card")]')) {
+        return $xml;
+    }
     if (!$xml->xpath($smcXp)) {
         $rechBtn = sdFind($base, $sid, $rechXp, 5);
         sdApi($base, 'POST', "/session/{$sid}/element/{$rechBtn}/click", []);
-        usleep(500000);
+        usleep(400000);
     }
-    if (!$xml->xpath($smcXp) || !$xml->xpath('//android.widget.EditText[starts-with(@hint,"Smart Card")]')) {
-        $tab = sdFind($base, $sid, $smcXp);
-        sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
-        usleep(300000);
-    }
+    $tab = sdFind($base, $sid, $smcXp);
+    sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
+    usleep(250000);
     return sdScreenXml($base, $sid);
 }
 
@@ -1288,14 +1294,9 @@ function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, Simple
         sdPerformLogin($base, $sid, $job, $step);
         $xml = sdScreenXml($base, $sid);
     }
-    sdOpenRechargeScreen($cfg, $base, $sid, $xml);
+    $xml = sdOpenRechargeScreen($cfg, $base, $sid, $xml);
 
     $inputXp = '//android.widget.EditText[starts-with(@hint,"Smart Card")]';
-    sdEnter($base, $sid, $inputXp, $smc);
-    sdHideKeyboard($base, $sid);
-    usleep(250000);
-
-    $xml = sdScreenXml($base, $sid);
     $inputs = $xml->xpath($inputXp);
     $inBox = $inputs ? parseBounds((string)$inputs[0]['bounds']) : null;
     if ($inBox === null) {
@@ -1314,20 +1315,17 @@ function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, Simple
     if ($icon === null) {
         throw new RuntimeException('Info (i) icon not found');
     }
+
+    sdEnter($base, $sid, $inputXp, $smc);
+    sdHideKeyboard($base, $sid);
     sdApi($base, 'POST', "/session/{$sid}/execute/sync", ['script' => 'mobile: clickGesture', 'args' => [$icon]]);
     sdFind($base, $sid, '//*[@text="Customer Information" or @content-desc="Customer Information"]', 12);
-    usleep(250000);
 
     $info = sdParseCustomerInfo(sdScreenXml($base, $sid));
     if (($info['smc'] ?? null) !== $smc) {
         throw new RuntimeException('Popup smart card number does not match request');
     }
     sdApi($base, 'POST', "/session/{$sid}/back", []);
-    usleep(300000);
-    if (str_contains(sdAllText(sdScreenXml($base, $sid)), 'Customer Information')) {
-        sdApi($base, 'POST', "/session/{$sid}/back", []);
-        usleep(300000);
-    }
 
     // Keep JSON <= 240 bytes so reportResult() never truncates it.
     if (isset($info['base_pack']) && mb_strlen($info['base_pack'], 'UTF-8') > 60) {
@@ -1376,7 +1374,7 @@ function sdPerformLogin(string $base, string $sid, array $job, string &$step): a
     return sdWaitLoggedIn($base, $sid);
 }
 
-function sdAcquireSession(RobotConfig $cfg, string $base, bool $reset = false): string
+function sdAcquireSession(RobotConfig $cfg, string $base, bool $reset = false): array
 {
     static $cachedSid = null;
     if ($reset && $cachedSid !== null) {
@@ -1389,8 +1387,8 @@ function sdAcquireSession(RobotConfig $cfg, string $base, bool $reset = false): 
     }
     if ($cachedSid !== null) {
         try {
-            sdApi($base, 'GET', "/session/{$cachedSid}/source");
-            return $cachedSid;
+            $xml = sdScreenXml($base, $cachedSid);
+            return [$cachedSid, $xml];
         } catch (RuntimeException $e) {
             $cachedSid = null;
         }
@@ -1402,7 +1400,7 @@ function sdAcquireSession(RobotConfig $cfg, string $base, bool $reset = false): 
         'appium:noReset' => true,
         'appium:settings[waitForIdleTimeout]' => 0,
     ]]])['sessionId'];
-    return $cachedSid;
+    return [$cachedSid, null];
 }
 
 function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): array
@@ -1415,9 +1413,9 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
 
     try {
         $step = 'sd_session';
-        $sid = sdAcquireSession($cfg, $base);
+        [$sid, $cachedXml] = sdAcquireSession($cfg, $base);
 
-        $xml = sdDismissResultPopup($base, $sid, sdEnsureApp($cfg, $base, $sid));
+        $xml = sdDismissResultPopup($base, $sid, sdEnsureApp($cfg, $base, $sid, $cachedXml));
         if ($kind === 'login') {
             return sdPerformLogin($base, $sid, $job, $step);
         }
