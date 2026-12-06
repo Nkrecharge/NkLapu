@@ -70,7 +70,7 @@ button:disabled{opacity:.65;cursor:not-allowed}
 <section id="logs" hidden><div class="card"><div class="filters">
 <select id="lfo" onchange="loadLogs()"></select>
 <select id="lfs" onchange="loadLogs()"><option value="">All Status</option><option value="error">Errors (&gt;=400)</option><option value="ok">OK (&lt;400)</option></select>
-<input id="lfq" placeholder="Path / task ID / request / response"></div>
+<input id="lfq" placeholder="Path / client_ref / mobile / task / user ID"></div>
 <button onclick="loadLogs()">Search</button> <button class="g" onclick="clrLogs()">Clear</button></div>
 <div class="card w"><table id="lgt"></table></div></section></main></div>
 
@@ -255,8 +255,8 @@ function clrLogs(){$("lfo").selectedIndex=0;$("lfs").selectedIndex=0;$("lfq").va
 async function loadLogs(){
  const p=new URLSearchParams({operator:$("lfo").value,status:$("lfs").value,search:$("lfq").value.trim()});
  const rows=await api("/api-logs?"+p);
- $("lgt").innerHTML="<tr><th>Time</th><th>Operator</th><th>Task</th><th>Endpoint</th><th>Status</th><th>ms</th><th>Request</th><th>Response</th></tr>"+
- rows.map(x=>{const bad=x.status_code>=400;return `<tr><td>${(x.created_at||"").slice(0,19)}</td><td>${esc(x.operator||"—")}</td><td>${x.task_id||"—"}</td><td><b>${esc(x.method)}</b> ${esc(x.path)}</td><td><span class="badge ${bad?"off1":"on1"}">${x.status_code}</span></td><td>${x.duration_ms}</td><td style="white-space:normal;min-width:200px;max-width:340px;word-break:break-word"><code>${esc(x.request_body||"")}</code></td><td style="white-space:normal;min-width:220px;max-width:380px;word-break:break-word"><code>${esc(x.response_body||"")}</code></td></tr>`}).join("");
+ $("lgt").innerHTML="<tr><th>Time</th><th>User</th><th>Operator</th><th>Task</th><th>Client Ref</th><th>Mobile / ₹</th><th>Path</th><th>Status</th><th>Time Taken</th><th>Request</th><th>Actual Response</th></tr>"+
+ rows.map(x=>{const bad=x.status_code>=400;const dur=x.duration_ms>=1000?(x.duration_ms/1000).toFixed(2)+"s":x.duration_ms+"ms";return `<tr><td>${(x.created_at||"").slice(0,19)}</td><td>${x.user_id||"—"}</td><td>${esc(x.operator||"—")}</td><td>${x.task_id?`#${x.task_id}${x.task_kind?" ("+esc(x.task_kind)+")":""}`:"—"}</td><td class="muted">${esc(x.client_ref||"—")}</td><td>${x.mobile?`${esc(x.mobile)}${x.amount>0?" · ₹"+x.amount:""}`:"—"}</td><td><b>${esc(x.method)}</b> ${esc(x.path)}</td><td><span class="badge ${bad?"off1":"on1"}">${x.status_code}</span></td><td><b>${dur}</b></td><td style="white-space:normal;min-width:180px;max-width:300px;word-break:break-word"><code>${esc(x.request_body||"")}</code></td><td style="white-space:normal;min-width:220px;max-width:360px;word-break:break-word"><code>${esc(x.response_body||"")}</code></td></tr>`}).join("");
 }
 // live OTP: robot asks -> modal pops -> user types -> robot continues
 async function poll(){try{const p=await api("/otp-pending");if(p.length&&(!OTP||OTP.id!==p[0].id)){OTP=p[0];$("on").textContent=OTP.number;$("ov").value="";$("oe").textContent="";sm("om")}if(!p.length&&OTP){OTP=null;cm("om");loadLapus()}}catch(e){}}

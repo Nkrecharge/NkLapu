@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS api_logs (
   operator VARCHAR(60) NULL,
   task_id INT NULL,
   method VARCHAR(10) NOT NULL,
-  path VARCHAR(120) NOT NULL,
+  path VARCHAR(255) NOT NULL,
   status_code INT NOT NULL,
   request_body TEXT NULL,
   response_body TEXT NULL,

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 
-function apiLogContext(?string $operator = null, ?int $taskId = null, ?int $userId = null): void
+function apiLogContext(?string $operator = null, ?int $taskId = null, ?int $userId = null, ?int $durationMs = null, $responseOverride = null): void
 {
     if (!isset($GLOBALS['_api_log']) || !is_array($GLOBALS['_api_log'])) {
         return;
@@ -16,6 +16,12 @@ function apiLogContext(?string $operator = null, ?int $taskId = null, ?int $user
     }
     if ($userId !== null && $userId > 0) {
         $GLOBALS['_api_log']['user_id'] = $userId;
+    }
+    if ($durationMs !== null && $durationMs >= 0) {
+        $GLOBALS['_api_log']['duration_ms'] = $durationMs;
+    }
+    if ($responseOverride !== null) {
+        $GLOBALS['_api_log']['res_override'] = $responseOverride;
     }
 }
 
@@ -49,17 +55,19 @@ function writeApiLog($responseData, int $status): void
         return;
     }
     $reqJson = json_encode(maskLogValue($ctx['req'] ?? []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    $resJson = json_encode(maskLogValue($responseData), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $resPayload = array_key_exists('res_override', $ctx) ? $ctx['res_override'] : $responseData;
+    $resJson = json_encode(maskLogValue($resPayload), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $fullPath = (string)($ctx['full_path'] ?? $path);
     $params = [
         'user_id' => $ctx['user_id'] ?? null,
         'operator' => $ctx['operator'] ?? null,
         'task_id' => $ctx['task_id'] ?? null,
         'method' => substr($method, 0, 10),
-        'path' => substr($path, 0, 120),
+        'path' => substr($fullPath, 0, 120),
         'status_code' => $status,
         'request_body' => $reqJson !== false ? mb_substr($reqJson, 0, 4000, 'UTF-8') : null,
         'response_body' => $resJson !== false ? mb_substr($resJson, 0, 4000, 'UTF-8') : null,
-        'duration_ms' => max(0, (int)round((microtime(true) - ($ctx['start'] ?? microtime(true))) * 1000)),
+        'duration_ms' => $ctx['duration_ms'] ?? max(0, (int)round((microtime(true) - ($ctx['start'] ?? microtime(true))) * 1000)),
     ];
     $sql = 'INSERT INTO api_logs (user_id, operator, task_id, method, path, status_code, request_body, response_body, duration_ms)
             VALUES (:user_id, :operator, :task_id, :method, :path, :status_code, :request_body, :response_body, :duration_ms)';
@@ -379,10 +387,13 @@ try {
         fail('API route is required', 404);
     }
     $body = jsonBody();
+    $rawUri = (string)($_SERVER['REQUEST_URI'] ?? $path);
+    $safeUri = preg_replace('/([?&](?:key|token)=)[^&]+/i', '$1***', $rawUri) ?? $path;
     $GLOBALS['_api_log'] = [
         'start' => microtime(true),
         'method' => $method,
         'path' => $path,
+        'full_path' => $safeUri,
         'user_id' => null,
         'operator' => !empty($body['operator']) && is_string($body['operator']) ? strtoupper(trim($body['operator'])) : null,
         'task_id' => !empty($body['recharge_id']) ? (int)$body['recharge_id'] : null,
@@ -823,7 +834,15 @@ try {
                  'circle' => $circle, 'amount' => $amount, 'roaming' => $roaming, 'client_ref' => $clientRef]
             );
             $rechargeId = (int)$pdo->lastInsertId();
-            apiLogContext($operator, $rechargeId);
+            apiLogContext($operator, $rechargeId, null, null, [
+                'id' => $rechargeId,
+                'status' => 'pending',
+                'client_ref' => $clientRef,
+                'mobile' => $mobile,
+                'operator' => $operator,
+                'amount' => $amount,
+                'lapu_id' => $lapu['id'],
+            ]);
             executeSql(
                 "INSERT INTO ledger (user_id, kind, amount, balance_after, recharge_id, note)
                  VALUES (:user_id, 'debit', :amount, :balance, :recharge_id, :note)",
@@ -1061,6 +1080,17 @@ try {
             executeSql('UPDATE recharges SET status = :status, operator_ref = :operator_ref WHERE id = :id',
                 ['status' => $status, 'operator_ref' => $note, 'id' => $id]);
             $balance = isset($body['balance']) && $body['balance'] !== '' ? (float)$body['balance'] : null;
+            $taskMs = !empty($row['created_at']) ? max(0, (int)round((microtime(true) - strtotime((string)$row['created_at'])) * 1000)) : null;
+            apiLogContext((string)$row['operator'], $id, (int)$row['user_id'], $taskMs, [
+                'task_id' => $id,
+                'kind' => $row['kind'],
+                'status' => $status,
+                'mobile' => $row['mobile'],
+                'amount' => (float)$row['amount'],
+                'client_ref' => $row['client_ref'],
+                'operator_ref' => $note,
+                'balance' => $balance,
+            ]);
             if ($balance !== null) {
                 executeSql('UPDATE lapus SET balance = :balance WHERE id = :lapu_id', ['balance' => $balance, 'lapu_id' => $row['lapu_id']]);
             }
@@ -1096,37 +1126,44 @@ try {
 
     if ($path === '/api-logs' && $method === 'GET') {
         $user = authUser();
-        $sql = 'SELECT id, user_id, operator, task_id, method, path, status_code, request_body, response_body, duration_ms, created_at
-                FROM api_logs WHERE 1=1';
+        $sql = 'SELECT l.id, l.user_id, l.operator, l.task_id, r.kind AS task_kind, r.client_ref, r.mobile, r.amount,
+                       r.status AS task_status, r.operator_ref, l.method, l.path, l.status_code,
+                       l.request_body, l.response_body, l.duration_ms, l.created_at
+                FROM api_logs l
+                LEFT JOIN recharges r ON r.id = l.task_id
+                WHERE 1=1';
         $params = [];
         if ($user['role'] !== 'admin') {
-            $sql .= ' AND user_id = :user_id';
+            $sql .= ' AND l.user_id = :user_id';
             $params['user_id'] = $user['id'];
         }
         $op = strtoupper(trim((string)requestQuery('operator', '')));
         if ($op !== '') {
-            $sql .= ' AND operator = :operator';
+            $sql .= ' AND l.operator = :operator';
             $params['operator'] = $op;
         }
         $st = trim((string)requestQuery('status', ''));
         if ($st === 'error') {
-            $sql .= ' AND status_code >= 400';
+            $sql .= ' AND l.status_code >= 400';
         } elseif ($st === 'ok') {
-            $sql .= ' AND status_code < 400';
+            $sql .= ' AND l.status_code < 400';
         } elseif (ctype_digit($st)) {
-            $sql .= ' AND status_code = :sc';
+            $sql .= ' AND l.status_code = :sc';
             $params['sc'] = (int)$st;
         }
         $q = trim((string)requestQuery('search', ''));
         if ($q !== '') {
-            $sql .= ' AND (path LIKE :q1 OR request_body LIKE :q2 OR response_body LIKE :q3 OR CAST(task_id AS CHAR) = :q4)';
+            $sql .= ' AND (l.path LIKE :q1 OR l.request_body LIKE :q2 OR l.response_body LIKE :q3 OR r.client_ref LIKE :q4 OR r.mobile LIKE :q5 OR CAST(l.task_id AS CHAR) = :q6 OR CAST(l.user_id AS CHAR) = :q7)';
             $params['q1'] = "%{$q}%";
             $params['q2'] = "%{$q}%";
             $params['q3'] = "%{$q}%";
-            $params['q4'] = $q;
+            $params['q4'] = "%{$q}%";
+            $params['q5'] = "%{$q}%";
+            $params['q6'] = $q;
+            $params['q7'] = $q;
         }
         $limit = max(1, min(250, (int)requestQuery('limit', 100)));
-        $sql .= " ORDER BY id DESC LIMIT {$limit}";
+        $sql .= " ORDER BY l.id DESC LIMIT {$limit}";
         try {
             respond(queryAll($sql, $params));
         } catch (PDOException $e) {
