@@ -1131,8 +1131,10 @@ function sdDismissResultPopup(string $base, string $sid, SimpleXMLElement $xml):
     if (!str_contains(sdAllText($xml), 'Status:')) {
         return $xml;
     }
-    $xp = '//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/close" or @resource-id="com.sundirect.rbuzz.retailerapp:id/close_mini"]';
-    if (!$xml->xpath($xp)) {
+    $xpClose = '//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/close"]';
+    $xpMini = '//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/close_mini"]';
+    $xp = $xml->xpath($xpClose) ? $xpClose : ($xml->xpath($xpMini) ? $xpMini : '');
+    if ($xp === '') {
         return $xml;
     }
     $btn = sdFind($base, $sid, $xp, 3);
