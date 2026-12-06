@@ -49,11 +49,11 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
 <section id="rech" hidden><div class="two">
 <div class="card"><h3>Recharge</h3><select id="ro" onchange="loadRechPlans()"></select><select id="rc" onchange="loadRechPlans()"></select>
 <select id="rp" onchange="pickPlan()"><option value="">Select Plan (or enter amount manually)</option></select>
-<input id="m" placeholder="Mobile / Smart card number"><input id="am" type="number" step="0.01" placeholder="Amount">
+<div class="row"><input id="m" placeholder="Mobile / Smart card number" oninput="onRechNumInput()" style="flex:1"><button type="button" id="cinfo-btn" class="g" onclick="lookupCustomerInfo()" hidden>Check Info</button></div><input id="am" type="number" step="0.01" placeholder="Amount">
 <div id="pdesc-hint" class="muted" style="margin-bottom:6px"></div>
 <div class="row"><input type="checkbox" id="rr"><label>Roaming</label></div><br><button onclick="recharge()">Recharge</button></div>
-<div class="card"><h3>Available Plans</h3>
-<div class="filters"><select id="rpt" onchange="loadRechPlans()"></select><input id="rps" placeholder="Filter plan / amount" oninput="loadRechPlans()"></div>
+<div class="card"><h3 id="rpl-title">Available Plans</h3>
+<div id="rpl-filters" class="filters"><select id="rpt" onchange="loadRechPlans()"></select><input id="rps" placeholder="Filter plan / amount" oninput="loadRechPlans()"></div>
 <div id="rpl" class="plan-list"></div></div>
 </div>
 <div class="card w"><table id="ht"></table></div></section>
@@ -92,7 +92,7 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
 <p>Please enter the OTP sent to <b id="on"></b></p><input id="ov" placeholder="Enter OTP..." inputmode="numeric"><div id="oe" class="hint" style="min-height:16px;margin-bottom:6px"></div><button onclick="subOtp()">Submit OTP</button> <button class="g" onclick="cancelOtp()">Cancel Task</button></div></div></div>
 
 <script>
-const API=new URL("../backend/api.php",location.href).href;let T=localStorage.getItem("t")||"",AUTH_MODE="login",OTP=null,EDIT=null,PEDIT=null,RECH_PLANS={},ALL_PLANS={},WATCHING=new Set();
+const API=new URL("../backend/api.php",location.href).href;let T=localStorage.getItem("t")||"",AUTH_MODE="login",OTP=null,EDIT=null,PEDIT=null,RECH_PLANS={},ALL_PLANS={},WATCHING=new Set(),INFO_TIMER=null,LAST_INFO_KEY="",INFO_REQ=0;
 const OPS=["AIRTEL","AIRTEL DTH","VODAFONEIDEA","JIO","JIO LITE","BSNL","SUN DIRECT","DISH TV","TATASKY"];
 const CIR=["ANDHRA PRADESH","ASSAM","BIHAR","CHENNAI","CHHATTISGARH","DELHI","GUJARAT","HARYANA","HIMACHAL PRADESH","JAMMU KASHMIR","JHARKHAND","KARNATAKA","KERALA","KOLKATA","MADHYA PRADESH","MAHARASHTRA","MUMBAI","NESA","ORISSA","PUNJAB","RAJASTHAN","TAMIL NADU","UP EAST","UP WEST","WEST BENGAL"];
 const PTYPES=["Popular","Unlimited","Data","Topup","DTH Pack","Roaming"];
@@ -144,12 +144,51 @@ async function saveLapu(){const b={operator:$("op").value,device_code:$("dev").v
  const r=await A(EDIT?"/lapus/"+EDIT:"/lapus",EDIT?"PUT":"POST",b);if(r){toast(r.message||"Saved");cm("lm");loadLapus()}}
 async function openRech(){await loadRechPlans();await loadHist()}
 async function loadRechPlans(){
- const p=new URLSearchParams({operator:$("ro").value,circle:$("rc").value,plan_type:$("rpt").value,search:$("rps").value});
+ const op=$("ro").value,isSd=op==="SUN DIRECT";
+ $("cinfo-btn").hidden=!isSd;$("rpl-filters").style.display=isSd?"none":"";$("rp").hidden=isSd;
+ $("rpl-title").textContent=isSd?"Customer & Plan Info":"Available Plans";
+ if(isSd){$("rpl").innerHTML='<div class="muted">Enter 11-digit Smart Card number (or click Check Info) to load live customer &amp; plan info.</div>';onRechNumInput();return}
+ const p=new URLSearchParams({operator:op,circle:$("rc").value,plan_type:$("rpt").value,search:$("rps").value});
  const rows=await api("/plans?"+p);RECH_PLANS={};rows.forEach(x=>RECH_PLANS[x.id]=x);
  const prev=$("rp").value;
  $("rp").innerHTML=`<option value="">Select Plan (or enter amount manually)</option>`+rows.map(x=>`<option value="${x.id}">₹${x.amount} - ${esc(x.plan_type)}${x.validity?" ("+esc(x.validity)+")":""} - ${esc(x.description)}</option>`).join("");
  if(RECH_PLANS[prev])$("rp").value=prev;
  $("rpl").innerHTML=rows.length?rows.map(x=>`<div class="plan-item ${$("rp").value==String(x.id)?"sel":""}" data-pid="${x.id}" onclick="pickPlan(${x.id})"><div><b>${esc(x.operator)}</b> · <span class="muted">${esc(x.plan_type)}${x.validity?" · "+esc(x.validity):""}${x.circle?" · "+esc(x.circle):""}</span><div class="muted">${esc(x.description)}</div></div><div class="plan-amt">₹${x.amount}</div></div>`).join(""):'<div class="muted">No matching plans. Enter amount manually or add plans in the Plans tab.</div>';
+}
+function onRechNumInput(){
+ if($("ro").value!=="SUN DIRECT")return;
+ const v=$("m").value.trim();clearTimeout(INFO_TIMER);
+ if(/^\d{11}$/.test(v)&&LAST_INFO_KEY!==v){INFO_TIMER=setTimeout(()=>lookupCustomerInfo(),450)}
+}
+function usePlanAmt(raw,desc){const n=parseFloat(String(raw||"").replace(/[^\d.]/g,""));if(n>0){$("am").value=n;$("pdesc-hint").textContent=desc||("Selected: ₹"+n)}}
+async function lookupCustomerInfo(force=false){
+ if($("ro").value!=="SUN DIRECT")return;
+ const smc=$("m").value.trim();if(!/^\d{6,20}$/.test(smc)){$("rpl").innerHTML='<div class="hint">Enter a valid Smart Card number (6-20 digits).</div>';return}
+ if(!force&&LAST_INFO_KEY===smc)return;
+ LAST_INFO_KEY=smc;const req=++INFO_REQ;$("rpl").innerHTML='<div class="muted">Fetching live Customer &amp; Plan Info from Sun Direct...</div>';
+ try{
+  const q=await api("/customer-info","POST",{operator:"SUN DIRECT",mobile:smc});
+  for(let i=0;i<25;i++){
+   if(req!==INFO_REQ)return;
+   await new Promise(r=>setTimeout(r,1500));
+   const t=await api("/task/"+q.id);
+   if(t.status==="success"){
+    const info=JSON.parse(t.operator_ref||"{}"),ok=String(info.status||"").toUpperCase()==="ACTIVE";
+    const pa=parseFloat(String(info.pack_amount||"").replace(/[^\d.]/g,""))||0;
+    const lr=parseFloat(String(info.lr_amount||"").replace(/[^\d.]/g,""))||0;
+    $("rpl").innerHTML=`<div class="plan-item" style="flex-direction:column;cursor:default">
+     <div style="display:flex;justify-content:space-between;width:100%;align-items:center"><b>${esc(info.name||"—")}</b><span class="badge ${ok?"on1":"off1"}">${esc(info.status||"—")}</span></div>
+     <div class="muted">SMC: <b>${esc(info.smc||smc)}</b> · Box: ${esc(info.box_type||"—")} · Bal: <b>${esc(info.balance||"—")}</b></div>
+     <div><b>Base Pack:</b> ${esc(info.base_pack||"—")}</div>
+     <div class="muted">Expiry: <b>${esc(info.expiry||"—")}</b> · Pack: <b>${esc(info.pack_amount||"—")}</b> · LR: <b>${esc(info.lr_amount||"—")}</b></div>
+     <div class="row" style="margin-top:6px">${pa>0?`<button type="button" class="sm" onclick='usePlanAmt(${pa},${JSON.stringify(info.base_pack||"Base Pack")})'>Use Pack ₹${pa}</button>`:""}${lr>0&&lr!==pa?`<button type="button" class="sm g" onclick='usePlanAmt(${lr},"LR Amount")'>Use LR ₹${lr}</button>`:""}<button type="button" class="sm g" onclick="lookupCustomerInfo(true)">Refresh</button></div>
+    </div>`;
+    return;
+   }
+   if(t.status==="failed"){LAST_INFO_KEY="";$("rpl").innerHTML=`<div class="hint">${esc(t.operator_ref||"Lookup failed")}</div><button type="button" class="sm" onclick="lookupCustomerInfo(true)">Retry</button>`;return}
+  }
+  LAST_INFO_KEY="";$("rpl").innerHTML='<div class="hint">Lookup timed out.</div><button type="button" class="sm" onclick="lookupCustomerInfo(true)">Retry</button>';
+ }catch(e){LAST_INFO_KEY="";$("rpl").innerHTML=`<div class="hint">${esc(e.message)}</div>`}
 }
 function pickPlan(id){
  const pid=id!==undefined?String(id):$("rp").value;$("rp").value=pid;

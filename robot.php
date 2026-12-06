@@ -947,6 +947,9 @@ function runSelfTest(): void
     assert(!sdIsLoggedOut(simplexml_load_string('<h><TextView text="RECHARGE"/></h>')), 'Home screen must not be detected as logged out');
     $noPopupXml = simplexml_load_string('<h><TextView text="RECHARGE"/></h>');
     assert(sdDismissResultPopup('http://127.0.0.1:4723', 'test', $noPopupXml) === $noPopupXml, 'Popup helper must be a no-op without Status:');
+    $infoXml = simplexml_load_string('<h><TextView text="Name" bounds="[40,100][200,140]"/><TextView text="VIJAYAN" bounds="[40,145][200,185]"/><TextView text="SMC No./CR-ID" bounds="[250,100][450,140]"/><TextView text="70495436381" bounds="[250,145][450,185]"/><TextView text="Pack amount" bounds="[40,200][200,240]"/><TextView text="₹ 279" bounds="[40,245][200,285]"/></h>');
+    $parsedInfo = sdParseCustomerInfo($infoXml);
+    assert($parsedInfo['name'] === 'VIJAYAN' && $parsedInfo['smc'] === '70495436381' && $parsedInfo['pack_amount'] === '₹ 279', 'Sun Direct customer info parser failed');
 
     $wcCfg = new RobotConfig();
     $wcCfg->code = '*';
@@ -1199,6 +1202,106 @@ function sdWaitLoggedIn(string $base, string $sid, int $seconds = 15): array
     throw new RuntimeException('Login stayed on login screen' . ($msgs ? ': ' . implode(' | ', array_slice($msgs, 0, 4)) : ''));
 }
 
+function sdParseCustomerInfo(SimpleXMLElement $xml): array
+{
+    $items = [];
+    foreach ($xml->xpath('//*') as $n) {
+        $t = trim((string)($n['text'] ?: $n['content-desc']));
+        $b = $t !== '' ? parseBounds((string)$n['bounds']) : null;
+        if ($t !== '' && $b !== null) {
+            $items[] = ['text' => $t, 'x' => $b['cx'], 'top' => $b['y1'], 'bottom' => $b['y2']];
+        }
+    }
+    $labels = [
+        'name' => 'Name', 'smc' => 'SMC No./CR-ID', 'status' => 'Account Status',
+        'box_type' => 'Box Type', 'balance' => 'Current Balance', 'base_pack' => 'Base Pack',
+        'pack_amount' => 'Pack amount', 'expiry' => 'Pack Expiry Date', 'lr_amount' => 'LR Amount',
+    ];
+    return array_map(static function (string $label) use ($items): ?string {
+        foreach ($items as $l) {
+            if (strcasecmp($l['text'], $label) !== 0) {
+                continue;
+            }
+            $best = null;
+            foreach ($items as $v) {
+                if ($v['top'] >= $l['bottom'] - 5 && abs($v['x'] - $l['x']) < 120
+                    && ($best === null || $v['top'] < $best['top'])) {
+                    $best = $v;
+                }
+            }
+            if ($best !== null) {
+                return $best['text'];
+            }
+        }
+        return null;
+    }, $labels);
+}
+
+function sdFetchCustomerInfo(string $base, string $sid, SimpleXMLElement $xml, array $job, string &$step): array
+{
+    $step = 'sd_info';
+    $smc = trim((string)($job['mobile'] ?? ''));
+    if (!preg_match('/^\d{6,20}$/', $smc)) {
+        throw new RuntimeException('Invalid smart card number');
+    }
+    if (sdIsLoggedOut($xml)) {
+        sdPerformLogin($base, $sid, $job, $step);
+        $xml = sdScreenXml($base, $sid);
+    }
+    if (!$xml->xpath('//*[@text="SMC / CDSN No." or @content-desc="SMC / CDSN No."]')) {
+        $rechBtn = sdFind($base, $sid, '//*[@text="RECHARGE" or @content-desc="RECHARGE"]', 5);
+        sdApi($base, 'POST', "/session/{$sid}/element/{$rechBtn}/click", []);
+        sleep(2);
+    }
+    $tab = sdFind($base, $sid, '//*[@text="SMC / CDSN No." or @content-desc="SMC / CDSN No."]');
+    sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
+    sleep(1);
+
+    $inputXp = '//android.widget.EditText[starts-with(@hint,"Smart Card")]';
+    sdEnter($base, $sid, $inputXp, $smc);
+    sdHideKeyboard($base, $sid);
+    sleep(1);
+
+    $xml = sdScreenXml($base, $sid);
+    $inputs = $xml->xpath($inputXp);
+    $inBox = $inputs ? parseBounds((string)$inputs[0]['bounds']) : null;
+    if ($inBox === null) {
+        throw new RuntimeException('Smart card input box not found');
+    }
+    $icon = null;
+    foreach ($xml->xpath('//android.widget.ImageView') as $img) {
+        $ib = parseBounds((string)$img['bounds']);
+        if ($ib === null) {
+            continue;
+        }
+        if ($ib['x1'] >= $inBox['x2'] && $ib['cy'] > $inBox['y1'] && $ib['cy'] < $inBox['y2']) {
+            $icon = ['x' => $ib['cx'], 'y' => $ib['cy']];
+        }
+    }
+    if ($icon === null) {
+        throw new RuntimeException('Info (i) icon not found');
+    }
+    sdApi($base, 'POST', "/session/{$sid}/execute/sync", ['script' => 'mobile: clickGesture', 'args' => [$icon]]);
+    sdFind($base, $sid, '//*[@text="Customer Information" or @content-desc="Customer Information"]', 12);
+    sleep(1);
+
+    $info = sdParseCustomerInfo(sdScreenXml($base, $sid));
+    if (($info['smc'] ?? null) !== $smc) {
+        throw new RuntimeException('Popup smart card number does not match request');
+    }
+    sdApi($base, 'POST', "/session/{$sid}/back", []);
+
+    // Keep JSON <= 240 bytes so reportResult() never truncates it.
+    if (isset($info['base_pack']) && mb_strlen($info['base_pack'], 'UTF-8') > 60) {
+        $info['base_pack'] = mb_substr($info['base_pack'], 0, 57, 'UTF-8') . '...';
+    }
+    if (isset($info['name']) && mb_strlen($info['name'], 'UTF-8') > 35) {
+        $info['name'] = mb_substr($info['name'], 0, 32, 'UTF-8') . '...';
+    }
+    $json = json_encode($info, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    return ['success', null, $json ?: '{}'];
+}
+
 function sdPerformLogin(string $base, string $sid, array $job, string &$step): array
 {
     $step = 'sd_login';
@@ -1268,6 +1371,9 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
                 throw new RuntimeException('Balance not visible on screen');
             }
             return ['success', $bal, "Balance: {$bal}"];
+        }
+        if ($kind === 'info') {
+            return sdFetchCustomerInfo($base, $sid, $xml, $job, $step);
         }
         if ($kind !== 'recharge') {
             throw new RuntimeException("Unsupported Sun Direct task kind: {$kind}");

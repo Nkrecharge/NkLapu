@@ -210,7 +210,7 @@ function expireStuckTasks(): void
     executeSql(
         "UPDATE recharges
          SET status = 'failed', operator_ref = 'timed out', otp = NULL
-         WHERE kind IN ('login', 'balance')
+         WHERE kind IN ('login', 'balance', 'info')
            AND ((status = 'pending' AND TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP) > 180)
              OR (status IN ('processing', 'otp_needed') AND TIMESTAMPDIFF(SECOND, updated_at, CURRENT_TIMESTAMP) > 360))"
     );
@@ -566,6 +566,31 @@ try {
             ['user_id' => $user['id'], 'lapu_id' => $lapuId, 'kind' => $kind, 'operator' => $lapu['operator'], 'circle' => $lapu['circle']]
         );
         respond(['id' => (int)database()->lastInsertId(), 'message' => 'Please wait for the response']);
+    }
+    if ($path === '/customer-info' && $method === 'POST') {
+        $user = authUser();
+        expireStuckTasks();
+        $operator = strtoupper(requiredString($body, 'operator'));
+        $mobile = requiredString($body, 'mobile');
+        if ($operator !== 'SUN DIRECT') {
+            fail('Live customer info is currently supported for SUN DIRECT only', 400);
+        }
+        if (!preg_match('/^\d{6,20}$/', $mobile)) {
+            fail('Enter a valid 6-20 digit smart card number', 400);
+        }
+        $lapu = queryOne(
+            'SELECT id, circle FROM lapus WHERE user_id = :user_id AND operator = :op AND active = 1 ORDER BY id LIMIT 1',
+            ['user_id' => $user['id'], 'op' => $operator]
+        );
+        if (!$lapu) {
+            fail('No active ' . $operator . ' Lapu configured', 400);
+        }
+        executeSql(
+            "INSERT INTO recharges (user_id, lapu_id, kind, mobile, operator, circle)
+             VALUES (:user_id, :lapu_id, 'info', :mobile, :operator, :circle)",
+            ['user_id' => $user['id'], 'lapu_id' => $lapu['id'], 'mobile' => $mobile, 'operator' => $operator, 'circle' => $lapu['circle']]
+        );
+        respond(['id' => (int)database()->lastInsertId(), 'status' => 'pending']);
     }
     if (preg_match('#^/task/(\d+)$#', $path, $match) && $method === 'GET') {
         $user = authUser();
