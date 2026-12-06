@@ -3,8 +3,101 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 
+function apiLogContext(?string $operator = null, ?int $taskId = null, ?int $userId = null): void
+{
+    if (!isset($GLOBALS['_api_log']) || !is_array($GLOBALS['_api_log'])) {
+        return;
+    }
+    if ($operator !== null && $operator !== '') {
+        $GLOBALS['_api_log']['operator'] = strtoupper(trim($operator));
+    }
+    if ($taskId !== null && $taskId > 0) {
+        $GLOBALS['_api_log']['task_id'] = $taskId;
+    }
+    if ($userId !== null && $userId > 0) {
+        $GLOBALS['_api_log']['user_id'] = $userId;
+    }
+}
+
+function maskLogValue($value)
+{
+    if (!is_array($value)) {
+        return $value;
+    }
+    $secretKeys = ['password', 'app_password', 'pin', 'token', 'otp', 'key', 'agent_key'];
+    $out = [];
+    foreach ($value as $k => $v) {
+        if (is_string($k) && in_array(strtolower($k), $secretKeys, true)) {
+            $out[$k] = '***';
+        } else {
+            $out[$k] = maskLogValue($v);
+        }
+    }
+    return $out;
+}
+
+function writeApiLog($responseData, int $status): void
+{
+    $ctx = $GLOBALS['_api_log'] ?? null;
+    if (!is_array($ctx)) {
+        return;
+    }
+    $method = (string)($ctx['method'] ?? 'GET');
+    $path = (string)($ctx['path'] ?? '');
+    // Skip high-frequency polling reads & heartbeats unless they fail.
+    if ($status < 400 && ($path === '/agent/heartbeat' || $method === 'GET')) {
+        return;
+    }
+    $reqJson = json_encode(maskLogValue($ctx['req'] ?? []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $resJson = json_encode(maskLogValue($responseData), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $params = [
+        'user_id' => $ctx['user_id'] ?? null,
+        'operator' => $ctx['operator'] ?? null,
+        'task_id' => $ctx['task_id'] ?? null,
+        'method' => substr($method, 0, 10),
+        'path' => substr($path, 0, 120),
+        'status_code' => $status,
+        'request_body' => $reqJson !== false ? mb_substr($reqJson, 0, 4000, 'UTF-8') : null,
+        'response_body' => $resJson !== false ? mb_substr($resJson, 0, 4000, 'UTF-8') : null,
+        'duration_ms' => max(0, (int)round((microtime(true) - ($ctx['start'] ?? microtime(true))) * 1000)),
+    ];
+    $sql = 'INSERT INTO api_logs (user_id, operator, task_id, method, path, status_code, request_body, response_body, duration_ms)
+            VALUES (:user_id, :operator, :task_id, :method, :path, :status_code, :request_body, :response_body, :duration_ms)';
+    try {
+        executeSql($sql, $params);
+    } catch (PDOException $e) {
+        if ($e->getCode() !== '42S02') {
+            return;
+        }
+        try {
+            database()->exec(
+                'CREATE TABLE IF NOT EXISTS api_logs (
+                  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                  user_id INT NULL,
+                  operator VARCHAR(60) NULL,
+                  task_id INT NULL,
+                  method VARCHAR(10) NOT NULL,
+                  path VARCHAR(120) NOT NULL,
+                  status_code INT NOT NULL,
+                  request_body TEXT NULL,
+                  response_body TEXT NULL,
+                  duration_ms INT NOT NULL DEFAULT 0,
+                  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                  INDEX idx_api_logs_operator_time (operator, id),
+                  INDEX idx_api_logs_task (task_id),
+                  INDEX idx_api_logs_status (status_code, id)
+                ) ENGINE=InnoDB'
+            );
+            executeSql($sql, $params);
+        } catch (Throwable $ignored) {
+        }
+    } catch (Throwable $ignored) {
+    }
+}
+
 function respond($data, int $status = 200): void
 {
+    writeApiLog($data, $status);
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -91,6 +184,7 @@ function authUser(): array
     if (!$user) {
         fail('Login required', 401);
     }
+    apiLogContext(null, null, (int)$user['id']);
     return $user;
 }
 
@@ -285,6 +379,15 @@ try {
         fail('API route is required', 404);
     }
     $body = jsonBody();
+    $GLOBALS['_api_log'] = [
+        'start' => microtime(true),
+        'method' => $method,
+        'path' => $path,
+        'user_id' => null,
+        'operator' => !empty($body['operator']) && is_string($body['operator']) ? strtoupper(trim($body['operator'])) : null,
+        'task_id' => !empty($body['recharge_id']) ? (int)$body['recharge_id'] : null,
+        'req' => $body,
+    ];
 
     if ($path === '/auth/register' && $method === 'POST') {
         $username = requiredString($body, 'username');
@@ -553,6 +656,7 @@ try {
         if (!$lapu) {
             fail('Lapu not found', 404);
         }
+        apiLogContext($lapu['operator']);
         $busy = queryOne(
             "SELECT id FROM recharges WHERE lapu_id = :lapu_id AND kind = :kind
              AND status IN ('pending', 'processing', 'otp_needed') LIMIT 1",
@@ -565,7 +669,9 @@ try {
             'INSERT INTO recharges (user_id, lapu_id, kind, operator, circle) VALUES (:user_id, :lapu_id, :kind, :operator, :circle)',
             ['user_id' => $user['id'], 'lapu_id' => $lapuId, 'kind' => $kind, 'operator' => $lapu['operator'], 'circle' => $lapu['circle']]
         );
-        respond(['id' => (int)database()->lastInsertId(), 'message' => 'Please wait for the response']);
+        $tid = (int)database()->lastInsertId();
+        apiLogContext($lapu['operator'], $tid);
+        respond(['id' => $tid, 'message' => 'Please wait for the response']);
     }
     if ($path === '/customer-info' && $method === 'POST') {
         $user = authUser();
@@ -590,7 +696,9 @@ try {
              VALUES (:user_id, :lapu_id, 'info', :mobile, :operator, :circle)",
             ['user_id' => $user['id'], 'lapu_id' => $lapu['id'], 'mobile' => $mobile, 'operator' => $operator, 'circle' => $lapu['circle']]
         );
-        respond(['id' => (int)database()->lastInsertId(), 'status' => 'pending']);
+        $tid = (int)database()->lastInsertId();
+        apiLogContext($operator, $tid);
+        respond(['id' => $tid, 'status' => 'pending']);
     }
     if (preg_match('#^/task/(\d+)$#', $path, $match) && $method === 'GET') {
         $user = authUser();
@@ -715,6 +823,7 @@ try {
                  'circle' => $circle, 'amount' => $amount, 'roaming' => $roaming, 'client_ref' => $clientRef]
             );
             $rechargeId = (int)$pdo->lastInsertId();
+            apiLogContext($operator, $rechargeId);
             executeSql(
                 "INSERT INTO ledger (user_id, kind, amount, balance_after, recharge_id, note)
                  VALUES (:user_id, 'debit', :amount, :balance, :recharge_id, :note)",
@@ -940,6 +1049,7 @@ try {
             if (!$row || !agentOwnsTask($device, $row)) {
                 fail('Task not found for this device', 404);
             }
+            apiLogContext((string)$row['operator'], $id, (int)$row['user_id']);
             if (in_array($row['status'], ['success', 'failed', 'verify'], true)) {
                 $pdo->commit();
                 respond(['ok' => true]);
@@ -979,6 +1089,49 @@ try {
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    if ($path === '/api-logs' && $method === 'GET') {
+        $user = authUser();
+        $sql = 'SELECT id, user_id, operator, task_id, method, path, status_code, request_body, response_body, duration_ms, created_at
+                FROM api_logs WHERE 1=1';
+        $params = [];
+        if ($user['role'] !== 'admin') {
+            $sql .= ' AND user_id = :user_id';
+            $params['user_id'] = $user['id'];
+        }
+        $op = strtoupper(trim((string)requestQuery('operator', '')));
+        if ($op !== '') {
+            $sql .= ' AND operator = :operator';
+            $params['operator'] = $op;
+        }
+        $st = trim((string)requestQuery('status', ''));
+        if ($st === 'error') {
+            $sql .= ' AND status_code >= 400';
+        } elseif ($st === 'ok') {
+            $sql .= ' AND status_code < 400';
+        } elseif (ctype_digit($st)) {
+            $sql .= ' AND status_code = :sc';
+            $params['sc'] = (int)$st;
+        }
+        $q = trim((string)requestQuery('search', ''));
+        if ($q !== '') {
+            $sql .= ' AND (path LIKE :q1 OR request_body LIKE :q2 OR response_body LIKE :q3 OR CAST(task_id AS CHAR) = :q4)';
+            $params['q1'] = "%{$q}%";
+            $params['q2'] = "%{$q}%";
+            $params['q3'] = "%{$q}%";
+            $params['q4'] = $q;
+        }
+        $limit = max(1, min(250, (int)requestQuery('limit', 100)));
+        $sql .= " ORDER BY id DESC LIMIT {$limit}";
+        try {
+            respond(queryAll($sql, $params));
+        } catch (PDOException $e) {
+            if ($e->getCode() === '42S02') {
+                respond([]);
             }
             throw $e;
         }

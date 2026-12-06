@@ -1157,7 +1157,14 @@ function sdEnsureApp(RobotConfig $cfg, string $base, string $sid): SimpleXMLElem
 
 function sdDismissResultPopup(string $base, string $sid, SimpleXMLElement $xml): SimpleXMLElement
 {
-    if (!str_contains(sdAllText($xml), 'Status:')) {
+    $all = sdAllText($xml);
+    if (str_contains($all, 'Customer Information')) {
+        sdApi($base, 'POST', "/session/{$sid}/back", []);
+        sleep(1);
+        $xml = sdScreenXml($base, $sid);
+        $all = sdAllText($xml);
+    }
+    if (!str_contains($all, 'Status:')) {
         return $xml;
     }
     $xpClose = '//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/close"]';
@@ -1168,6 +1175,37 @@ function sdDismissResultPopup(string $base, string $sid, SimpleXMLElement $xml):
     }
     $btn = sdFind($base, $sid, $xp, 3);
     sdApi($base, 'POST', "/session/{$sid}/element/{$btn}/click", []);
+    sleep(1);
+    return sdScreenXml($base, $sid);
+}
+
+/**
+ * Navigate to the Sun Direct SMC/CDSN Recharge tab, recovering from sub-screens or stale popups.
+ */
+function sdOpenRechargeScreen(RobotConfig $cfg, string $base, string $sid, SimpleXMLElement $xml): SimpleXMLElement
+{
+    $smcXp = '//*[@text="SMC / CDSN No." or @content-desc="SMC / CDSN No."]';
+    $rechXp = '//*[@text="RECHARGE" or @content-desc="RECHARGE"]';
+    for ($i = 0; $i < 3 && !$xml->xpath($smcXp) && !$xml->xpath($rechXp) && !sdIsLoggedOut($xml); $i++) {
+        sdApi($base, 'POST', "/session/{$sid}/back", []);
+        sleep(1);
+        $xml = sdDismissResultPopup($base, $sid, sdScreenXml($base, $sid));
+    }
+    if (!$xml->xpath($smcXp) && !$xml->xpath($rechXp) && !sdIsLoggedOut($xml)) {
+        $pkg = 'com.sundirect.rbuzz.retailerapp';
+        adbExec($cfg, ['shell', 'am', 'force-stop', $pkg]);
+        adbExec($cfg, ['shell', 'monkey', '-p', $pkg, '-c', 'android.intent.category.LAUNCHER', '1']);
+        sdFind($base, $sid, '//*[@package="' . $pkg . '"]', 12);
+        sleep(2);
+        $xml = sdDismissResultPopup($base, $sid, sdScreenXml($base, $sid));
+    }
+    if (!$xml->xpath($smcXp)) {
+        $rechBtn = sdFind($base, $sid, $rechXp, 5);
+        sdApi($base, 'POST', "/session/{$sid}/element/{$rechBtn}/click", []);
+        sleep(2);
+    }
+    $tab = sdFind($base, $sid, $smcXp);
+    sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
     sleep(1);
     return sdScreenXml($base, $sid);
 }
@@ -1237,7 +1275,7 @@ function sdParseCustomerInfo(SimpleXMLElement $xml): array
     }, $labels);
 }
 
-function sdFetchCustomerInfo(string $base, string $sid, SimpleXMLElement $xml, array $job, string &$step): array
+function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, SimpleXMLElement $xml, array $job, string &$step): array
 {
     $step = 'sd_info';
     $smc = trim((string)($job['mobile'] ?? ''));
@@ -1248,14 +1286,7 @@ function sdFetchCustomerInfo(string $base, string $sid, SimpleXMLElement $xml, a
         sdPerformLogin($base, $sid, $job, $step);
         $xml = sdScreenXml($base, $sid);
     }
-    if (!$xml->xpath('//*[@text="SMC / CDSN No." or @content-desc="SMC / CDSN No."]')) {
-        $rechBtn = sdFind($base, $sid, '//*[@text="RECHARGE" or @content-desc="RECHARGE"]', 5);
-        sdApi($base, 'POST', "/session/{$sid}/element/{$rechBtn}/click", []);
-        sleep(2);
-    }
-    $tab = sdFind($base, $sid, '//*[@text="SMC / CDSN No." or @content-desc="SMC / CDSN No."]');
-    sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
-    sleep(1);
+    sdOpenRechargeScreen($cfg, $base, $sid, $xml);
 
     $inputXp = '//android.widget.EditText[starts-with(@hint,"Smart Card")]';
     sdEnter($base, $sid, $inputXp, $smc);
@@ -1290,6 +1321,11 @@ function sdFetchCustomerInfo(string $base, string $sid, SimpleXMLElement $xml, a
         throw new RuntimeException('Popup smart card number does not match request');
     }
     sdApi($base, 'POST', "/session/{$sid}/back", []);
+    sleep(1);
+    if (str_contains(sdAllText(sdScreenXml($base, $sid)), 'Customer Information')) {
+        sdApi($base, 'POST', "/session/{$sid}/back", []);
+        sleep(1);
+    }
 
     // Keep JSON <= 240 bytes so reportResult() never truncates it.
     if (isset($info['base_pack']) && mb_strlen($info['base_pack'], 'UTF-8') > 60) {
@@ -1373,7 +1409,7 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
             return ['success', $bal, "Balance: {$bal}"];
         }
         if ($kind === 'info') {
-            return sdFetchCustomerInfo($base, $sid, $xml, $job, $step);
+            return sdFetchCustomerInfo($cfg, $base, $sid, $xml, $job, $step);
         }
         if ($kind !== 'recharge') {
             throw new RuntimeException("Unsupported Sun Direct task kind: {$kind}");
@@ -1417,17 +1453,8 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
         if (str_contains($all, 'Status:')) {
             throw new RuntimeException('An old result popup is open on the phone. Close it first.');
         }
-        if (!$xml->xpath('//*[@text="SMC / CDSN No." or @content-desc="SMC / CDSN No."]')) {
-            $step = 'sd_open_recharge';
-            $rechBtn = sdFind($base, $sid, '//*[@text="RECHARGE" or @content-desc="RECHARGE"]', 5);
-            sdApi($base, 'POST', "/session/{$sid}/element/{$rechBtn}/click", []);
-            sleep(2);
-        }
-
         $step = 'sd_fill';
-        $tab = sdFind($base, $sid, '//*[@text="SMC / CDSN No." or @content-desc="SMC / CDSN No."]');
-        sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
-        sleep(1);
+        sdOpenRechargeScreen($cfg, $base, $sid, $xml);
         sdEnter($base, $sid, '//android.widget.EditText[starts-with(@hint,"Smart Card")]', $smc);
         sdEnter($base, $sid, '//android.widget.EditText[@hint="Amount"]', (string)$amount);
         sdHideKeyboard($base, $sid);

@@ -112,6 +112,23 @@ CREATE TABLE IF NOT EXISTS plans (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS api_logs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NULL,
+  operator VARCHAR(60) NULL,
+  task_id INT NULL,
+  method VARCHAR(10) NOT NULL,
+  path VARCHAR(120) NOT NULL,
+  status_code INT NOT NULL,
+  request_body TEXT NULL,
+  response_body TEXT NULL,
+  duration_ms INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_api_logs_operator_time (operator, id),
+  INDEX idx_api_logs_task (task_id),
+  INDEX idx_api_logs_status (status_code, id)
+) ENGINE=InnoDB;
+
 INSERT INTO plans (user_id, operator, circle, plan_type, amount, validity, description)
 SELECT NULL, seed.operator, seed.circle, seed.plan_type, seed.amount, seed.validity, seed.description
 FROM (

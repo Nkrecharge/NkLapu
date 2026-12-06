@@ -39,7 +39,7 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
     <button type="submit" id="abtn" style="width:100%">Login</button>
   </form>
 </div>
-<div id="app" hidden><nav><a id="n-home" onclick="go('home')">Lapu</a><a id="n-rech" onclick="go('rech')">Recharge</a><a id="n-plans" onclick="go('plans')">Plans</a><a id="n-rep" onclick="go('rep')">OP Report</a><a id="n-day" onclick="go('day')">Daybook</a></nav>
+<div id="app" hidden><nav><a id="n-home" onclick="go('home')">Lapu</a><a id="n-rech" onclick="go('rech')">Recharge</a><a id="n-plans" onclick="go('plans')">Plans</a><a id="n-rep" onclick="go('rep')">OP Report</a><a id="n-day" onclick="go('day')">Daybook</a><a id="n-logs" onclick="go('logs')">API Logs</a></nav>
 <main>
 <section id="home"><div class="cards" id="sum"></div>
 <div class="card"><div class="filters"><input id="fs" placeholder="Search here"><select id="fo"></select><input id="fn" placeholder="Lapu Number">
@@ -62,7 +62,13 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
 <button onclick="loadPlans()">Search</button> <button class="g" onclick="clrPlans()">Clear</button> <button onclick="openPlan()">+ Add Plan</button></div>
 <div class="card w"><table id="pt"></table></div></section>
 <section id="rep" hidden><div class="card w"><table id="rt"></table></div></section>
-<section id="day" hidden><div class="card w"><table id="dt"></table></div></section></main></div>
+<section id="day" hidden><div class="card w"><table id="dt"></table></div></section>
+<section id="logs" hidden><div class="card"><div class="filters">
+<select id="lfo" onchange="loadLogs()"></select>
+<select id="lfs" onchange="loadLogs()"><option value="">All Status</option><option value="error">Errors (&gt;=400)</option><option value="ok">OK (&lt;400)</option></select>
+<input id="lfq" placeholder="Path / task ID / request / response"></div>
+<button onclick="loadLogs()">Search</button> <button class="g" onclick="clrLogs()">Clear</button></div>
+<div class="card w"><table id="lgt"></table></div></section></main></div>
 
 <div class="modal" id="lm"><div class="mb"><div class="mh"><span id="lt2">Add Lapu</span><i onclick="cm('lm')">✕</i></div><div class="mc two">
 <div><label>Operator *</label><select id="op" onchange="opChange()"></select>
@@ -110,7 +116,7 @@ async function authSubmit(ev){ev.preventDefault();const u=$("u").value.trim(),p=
  if(AUTH_MODE==="register"){if(p.length<4){$("ae").textContent="Password must be at least 4 characters";return}if(p!==p2){$("ae").textContent="Passwords do not match";return}}
  $("abtn").disabled=true;try{const d=await api("/auth/"+AUTH_MODE,"POST",{username:u,password:p});T=d.token;localStorage.setItem("t",T);$("p").value="";$("p2").value="";await init()}catch(e){$("ae").textContent=e.message;toast(e.message,true)}finally{$("abtn").disabled=false}}
 function logout(){localStorage.removeItem("t");location.reload()}
-function go(s){["home","rech","plans","rep","day"].forEach(x=>{$(x).hidden=x!=s;$("n-"+x).className=x==s?"on":""});({home:loadLapus,rech:openRech,plans:loadPlans,rep:loadHist,day:loadDay})[s]()}
+function go(s){["home","rech","plans","rep","day","logs"].forEach(x=>{$(x).hidden=x!=s;$("n-"+x).className=x==s?"on":""});({home:loadLapus,rech:openRech,plans:loadPlans,rep:loadHist,day:loadDay,logs:loadLogs})[s]()}
 function clr(){["fs","fn"].forEach(i=>$(i).value="");["fo","fst","fd","fc"].forEach(i=>$(i).selectedIndex=0);loadLapus()}
 async function loadSum(){const s=await api("/summary");$("sum").innerHTML=s.map(x=>`<div class="bal">${x.operator}: <b>${(+x.balance).toFixed(2)}</b> (${x.lapus})</div>`).join("")}
 async function loadLapus(){await loadSum();const p=new URLSearchParams({search:$("fs").value||$("fn").value,operator:$("fo").value,status:$("fst").value,dealer_id:$("fd").value||0,circle:$("fc").value});
@@ -223,13 +229,20 @@ async function delPlan(id){if(confirm("Delete this plan?")){await A("/plans/"+id
 async function recharge(){const r=await A("/recharge","POST",{mobile:$("m").value,operator:$("ro").value,circle:$("rc").value,amount:+$("am").value,is_roaming:$("rr").checked,client_ref:crypto.randomUUID()});if(r){if(["pending","processing","otp_needed"].includes(r.status))WATCHING.add(r.id);toast("Recharge queued (#"+r.id+")");await loadHist();await me()}}
 async function loadHist(){const h=await api("/recharges");let hasActive=false;const rows="<tr><th>#</th><th>Mobile/Card</th><th>Operator</th><th>Lapu</th><th>₹</th><th>Status</th><th>Time</th></tr>"+h.map(x=>{const busy=["pending","processing","otp_needed"].includes(x.status);if(busy)hasActive=true;if(WATCHING.has(x.id)&&!busy){WATCHING.delete(x.id);toast(`Recharge #${x.id}: ${x.status}${x.operator_ref?" ("+x.operator_ref+")":""}`,x.status==="failed");me()}return `<tr><td>${x.id}</td><td>${esc(x.mobile)}</td><td>${esc(x.operator)}</td><td>${esc(x.lapu||"")}</td><td>${x.amount}</td><td>${esc(x.status)}${x.operator_ref?` <span class="muted">(${esc(x.operator_ref)})</span>`:""}${busy?` <button class="g sm" onclick="cancelTask(${x.id})">Cancel</button>`:""}</td><td>${(x.created_at||"").slice(0,16)}</td></tr>`}).join("");$("ht").innerHTML=rows;$("rt").innerHTML=rows;return hasActive}
 async function loadDay(){const d=await api("/daybook");$("dt").innerHTML="<tr><th>Time</th><th>Type</th><th>Amount</th><th>Balance</th><th>Note</th></tr>"+d.map(x=>`<tr><td>${(x.created_at||"").slice(0,16)}</td><td>${x.kind}</td><td>${x.amount}</td><td>${x.balance_after}</td><td>${x.note||""}</td></tr>`).join("")}
+function clrLogs(){$("lfo").selectedIndex=0;$("lfs").selectedIndex=0;$("lfq").value="";loadLogs()}
+async function loadLogs(){
+ const p=new URLSearchParams({operator:$("lfo").value,status:$("lfs").value,search:$("lfq").value.trim()});
+ const rows=await api("/api-logs?"+p);
+ $("lgt").innerHTML="<tr><th>Time</th><th>Operator</th><th>Task</th><th>Endpoint</th><th>Status</th><th>ms</th><th>Request</th><th>Response</th></tr>"+
+ rows.map(x=>{const bad=x.status_code>=400;return `<tr><td>${(x.created_at||"").slice(0,19)}</td><td>${esc(x.operator||"—")}</td><td>${x.task_id||"—"}</td><td><b>${esc(x.method)}</b> ${esc(x.path)}</td><td><span class="badge ${bad?"off1":"on1"}">${x.status_code}</span></td><td>${x.duration_ms}</td><td style="white-space:normal;min-width:200px;max-width:340px;word-break:break-word"><code>${esc(x.request_body||"")}</code></td><td style="white-space:normal;min-width:220px;max-width:380px;word-break:break-word"><code>${esc(x.response_body||"")}</code></td></tr>`}).join("");
+}
 // live OTP: robot asks -> modal pops -> user types -> robot continues
 async function poll(){try{const p=await api("/otp-pending");if(p.length&&(!OTP||OTP.id!==p[0].id)){OTP=p[0];$("on").textContent=OTP.number;$("ov").value="";$("oe").textContent="";sm("om")}if(!p.length&&OTP){OTP=null;cm("om");loadLapus()}}catch(e){}}
 async function subOtp(){if(!OTP)return;const otp=$("ov").value.trim();if(!otp){$("oe").textContent="OTP is required";return}$("oe").textContent="";try{await api(`/recharge/${OTP.id}/otp`,"POST",{otp});toast("OTP submitted, please wait");OTP=null;cm("om");setTimeout(()=>{loadLapus();me()},4000)}catch(e){$("oe").textContent=e.message;toast("⚠ "+e.message)}}
 async function cancelOtp(){if(!OTP)return;try{const r=await api(`/task/${OTP.id}/cancel`,"POST");toast(r.message||"Task cancelled");OTP=null;cm("om");loadLapus()}catch(e){$("oe").textContent=e.message;toast("⚠ "+e.message)}}
 async function me(){const m=await api("/me");$("wal").textContent="₹"+m.wallet}
 async function init(){try{await me()}catch(e){T="";localStorage.removeItem("t");return}$("login").hidden=true;$("app").hidden=false;$("hdr-user").hidden=false;
- const ops=opt(OPS,"Select Operator");$("op").innerHTML=ops;$("fo").innerHTML=opt(OPS,"Select Operator");$("ro").innerHTML=opt(OPS,"Operator");$("pfo").innerHTML=opt(OPS,"All Operators");$("pop").innerHTML=ops;
+ const ops=opt(OPS,"Select Operator");$("op").innerHTML=ops;$("fo").innerHTML=opt(OPS,"Select Operator");$("ro").innerHTML=opt(OPS,"Operator");$("pfo").innerHTML=opt(OPS,"All Operators");$("pop").innerHTML=ops;$("lfo").innerHTML=opt(OPS,"All Operators");
  $("ci").innerHTML=opt(CIR,"Select Circle");$("fc").innerHTML=opt(CIR,"Circle");$("rc").innerHTML=opt(CIR,"Circle");$("pfc").innerHTML=opt(CIR,"All Circles");$("pci").innerHTML=opt(CIR,"All Circles");
  $("rpt").innerHTML=opt(PTYPES,"All Types");$("pft").innerHTML=opt(PTYPES,"All Types");$("ppt").innerHTML=PTYPES.map(x=>`<option>${x}</option>`).join("");
  await loadDealers();go("home");setInterval(poll,2500);setInterval(()=>{if(!OTP){if(!$("home").hidden)loadLapus();if(!$("rech").hidden||!$("rep").hidden||WATCHING.size)loadHist()}},2000)}
