@@ -1003,7 +1003,7 @@ function main(array $argv): int
                     logMsg($cfg->serial, 'No pending jobs (--once). Exiting.');
                     return 0;
                 }
-                sleep(3);
+                sleep(1);
                 continue;
             }
 
@@ -1119,7 +1119,7 @@ function sdFind(string $base, string $sid, string $xpath, int $seconds = 15): st
         try {
             return sdApi($base, 'POST', "/session/{$sid}/element", ['using' => 'xpath', 'value' => $xpath])['element-6066-11e4-a52e-4f735466cecf'];
         } catch (RuntimeException $e) {
-            sleep(1);
+            usleep(300000);
         }
     } while (time() < $end);
     throw new RuntimeException("Not found on screen: {$xpath}");
@@ -1202,11 +1202,13 @@ function sdOpenRechargeScreen(RobotConfig $cfg, string $base, string $sid, Simpl
     if (!$xml->xpath($smcXp)) {
         $rechBtn = sdFind($base, $sid, $rechXp, 5);
         sdApi($base, 'POST', "/session/{$sid}/element/{$rechBtn}/click", []);
-        sleep(2);
+        usleep(500000);
     }
-    $tab = sdFind($base, $sid, $smcXp);
-    sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
-    sleep(1);
+    if (!$xml->xpath($smcXp) || !$xml->xpath('//android.widget.EditText[starts-with(@hint,"Smart Card")]')) {
+        $tab = sdFind($base, $sid, $smcXp);
+        sdApi($base, 'POST', "/session/{$sid}/element/{$tab}/click", []);
+        usleep(300000);
+    }
     return sdScreenXml($base, $sid);
 }
 
@@ -1291,7 +1293,7 @@ function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, Simple
     $inputXp = '//android.widget.EditText[starts-with(@hint,"Smart Card")]';
     sdEnter($base, $sid, $inputXp, $smc);
     sdHideKeyboard($base, $sid);
-    sleep(1);
+    usleep(250000);
 
     $xml = sdScreenXml($base, $sid);
     $inputs = $xml->xpath($inputXp);
@@ -1314,17 +1316,17 @@ function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, Simple
     }
     sdApi($base, 'POST', "/session/{$sid}/execute/sync", ['script' => 'mobile: clickGesture', 'args' => [$icon]]);
     sdFind($base, $sid, '//*[@text="Customer Information" or @content-desc="Customer Information"]', 12);
-    sleep(1);
+    usleep(250000);
 
     $info = sdParseCustomerInfo(sdScreenXml($base, $sid));
     if (($info['smc'] ?? null) !== $smc) {
         throw new RuntimeException('Popup smart card number does not match request');
     }
     sdApi($base, 'POST', "/session/{$sid}/back", []);
-    sleep(1);
+    usleep(300000);
     if (str_contains(sdAllText(sdScreenXml($base, $sid)), 'Customer Information')) {
         sdApi($base, 'POST', "/session/{$sid}/back", []);
-        sleep(1);
+        usleep(300000);
     }
 
     // Keep JSON <= 240 bytes so reportResult() never truncates it.
@@ -1374,6 +1376,35 @@ function sdPerformLogin(string $base, string $sid, array $job, string &$step): a
     return sdWaitLoggedIn($base, $sid);
 }
 
+function sdAcquireSession(RobotConfig $cfg, string $base, bool $reset = false): string
+{
+    static $cachedSid = null;
+    if ($reset && $cachedSid !== null) {
+        try {
+            sdApi($base, 'DELETE', "/session/{$cachedSid}");
+        } catch (RuntimeException $e) {
+            // Already closed.
+        }
+        $cachedSid = null;
+    }
+    if ($cachedSid !== null) {
+        try {
+            sdApi($base, 'GET', "/session/{$cachedSid}/source");
+            return $cachedSid;
+        } catch (RuntimeException $e) {
+            $cachedSid = null;
+        }
+    }
+    $cachedSid = sdApi($base, 'POST', '/session', ['capabilities' => ['alwaysMatch' => [
+        'platformName' => 'Android',
+        'appium:automationName' => 'UiAutomator2',
+        'appium:udid' => $cfg->serial,
+        'appium:noReset' => true,
+        'appium:settings[waitForIdleTimeout]' => 0,
+    ]]])['sessionId'];
+    return $cachedSid;
+}
+
 function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): array
 {
     $base = rtrim(getenv('LAPU_APPIUM_URL') ?: 'http://127.0.0.1:4723', '/');
@@ -1384,13 +1415,7 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
 
     try {
         $step = 'sd_session';
-        $sid = sdApi($base, 'POST', '/session', ['capabilities' => ['alwaysMatch' => [
-            'platformName' => 'Android',
-            'appium:automationName' => 'UiAutomator2',
-            'appium:udid' => $cfg->serial,
-            'appium:noReset' => true,
-            'appium:settings[waitForIdleTimeout]' => 0,
-        ]]])['sessionId'];
+        $sid = sdAcquireSession($cfg, $base);
 
         $xml = sdDismissResultPopup($base, $sid, sdEnsureApp($cfg, $base, $sid));
         if ($kind === 'login') {
@@ -1458,7 +1483,7 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
         sdEnter($base, $sid, '//android.widget.EditText[starts-with(@hint,"Smart Card")]', $smc);
         sdEnter($base, $sid, '//android.widget.EditText[@hint="Amount"]', (string)$amount);
         sdHideKeyboard($base, $sid);
-        sleep(1);
+        usleep(300000);
 
         $xml = sdScreenXml($base, $sid);
         $values = array_map(fn ($n) => trim((string)$n['text']), $xml->xpath('//android.widget.EditText'));
@@ -1479,7 +1504,7 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
         $res = null;
         $end = time() + 60;
         while ($res === null && time() < $end) {
-            sleep(1);
+            usleep(500000);
             $res = sdParseResult(sdAllText(sdScreenXml($base, $sid)), $amount);
         }
         $res ??= ['result' => 'PENDING', 'app_status' => 'NO_RESULT_SEEN'];
@@ -1496,6 +1521,7 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
         }
         return ['verify', null, 'PENDING (check app history, do NOT retry): ' . ($res['app_status'] ?? 'UNKNOWN')];
     } catch (RuntimeException $e) {
+        sdAcquireSession($cfg, $base, true);
         if ($submitted) {
             return ['verify', null, 'PENDING (check app history, do NOT retry): ' . $e->getMessage()];
         }
@@ -1504,13 +1530,6 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
         if ($journal !== null && $journal !== false) {
             flock($journal, LOCK_UN);
             fclose($journal);
-        }
-        if ($sid !== null) {
-            try {
-                sdApi($base, 'DELETE', "/session/{$sid}");
-            } catch (RuntimeException $e) {
-                // Session already closed.
-            }
         }
     }
 }

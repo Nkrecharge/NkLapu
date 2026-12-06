@@ -26,6 +26,10 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
 .plan-amt{font-weight:700;color:var(--pri);white-space:nowrap}
 #toast{position:fixed;top:10px;right:10px;z-index:99}#toast div{background:var(--ok);color:#fff;padding:10px 14px;border-radius:5px;margin-bottom:6px}#toast div.err{background:var(--bad)}
 .tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;background:var(--bd);color:var(--tx)}.tabs button.on{background:var(--pri);color:#fff}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid var(--bd);border-top-color:var(--pri);border-radius:50%;animation:sp .7s linear infinite;flex-shrink:0}
+@keyframes sp{to{transform:rotate(360deg)}}
+.loader-box{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:6px;background:rgba(42,143,196,.07);margin-top:6px;font-size:13px}
+button:disabled{opacity:.65;cursor:not-allowed}
 </style></head><body>
 <div id="toast"></div>
 <header><b>Lapu Robotic Exchange</b><span id="hdr-user" hidden><span id="wal"></span> <a href="#" onclick="logout()" style="color:#fff">Logout</a></span></header>
@@ -51,7 +55,7 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
 <select id="rp" onchange="pickPlan()"><option value="">Select Plan (or enter amount manually)</option></select>
 <div class="row"><input id="m" placeholder="Mobile / Smart card number" oninput="onRechNumInput()" style="flex:1"><button type="button" id="cinfo-btn" class="g" onclick="lookupCustomerInfo()" hidden>Check Info</button></div><input id="am" type="number" step="0.01" placeholder="Amount">
 <div id="pdesc-hint" class="muted" style="margin-bottom:6px"></div>
-<div class="row"><input type="checkbox" id="rr"><label>Roaming</label></div><br><button onclick="recharge()">Recharge</button></div>
+<div class="row"><input type="checkbox" id="rr"><label>Roaming</label></div><br><button id="rbtn" onclick="recharge()">Recharge</button><div id="rech-loader" hidden></div></div>
 <div class="card"><h3 id="rpl-title">Available Plans</h3>
 <div id="rpl-filters" class="filters"><select id="rpt" onchange="loadRechPlans()"></select><input id="rps" placeholder="Filter plan / amount" oninput="loadRechPlans()"></div>
 <div id="rpl" class="plan-list"></div></div>
@@ -171,12 +175,12 @@ async function lookupCustomerInfo(force=false){
  if($("ro").value!=="SUN DIRECT")return;
  const smc=$("m").value.trim();if(!/^\d{6,20}$/.test(smc)){$("rpl").innerHTML='<div class="hint">Enter a valid Smart Card number (6-20 digits).</div>';return}
  if(!force&&LAST_INFO_KEY===smc)return;
- LAST_INFO_KEY=smc;const req=++INFO_REQ;$("rpl").innerHTML='<div class="muted">Fetching live Customer &amp; Plan Info from Sun Direct...</div>';
+ LAST_INFO_KEY=smc;const req=++INFO_REQ;const btn=$("cinfo-btn");btn.disabled=true;btn.textContent="Checking...";$("rpl").innerHTML='<div class="loader-box"><span class="spin"></span><span>Fetching live Customer &amp; Plan Info from Sun Direct...</span></div>';
  try{
   const q=await api("/customer-info","POST",{operator:"SUN DIRECT",mobile:smc});
-  for(let i=0;i<25;i++){
+  for(let i=0;i<45;i++){
    if(req!==INFO_REQ)return;
-   await new Promise(r=>setTimeout(r,1500));
+   await new Promise(r=>setTimeout(r,700));
    const t=await api("/task/"+q.id);
    if(t.status==="success"){
     const info=JSON.parse(t.operator_ref||"{}"),ok=String(info.status||"").toUpperCase()==="ACTIVE";
@@ -194,7 +198,7 @@ async function lookupCustomerInfo(force=false){
    if(t.status==="failed"){LAST_INFO_KEY="";$("rpl").innerHTML=`<div class="hint">${esc(t.operator_ref||"Lookup failed")}</div><button type="button" class="sm" onclick="lookupCustomerInfo(true)">Retry</button>`;return}
   }
   LAST_INFO_KEY="";$("rpl").innerHTML='<div class="hint">Lookup timed out.</div><button type="button" class="sm" onclick="lookupCustomerInfo(true)">Retry</button>';
- }catch(e){LAST_INFO_KEY="";$("rpl").innerHTML=`<div class="hint">${esc(e.message)}</div>`}
+ }catch(e){LAST_INFO_KEY="";$("rpl").innerHTML=`<div class="hint">${esc(e.message)}</div>`}finally{if(req===INFO_REQ){btn.disabled=false;btn.textContent="Check Info"}}
 }
 function pickPlan(id){
  const pid=id!==undefined?String(id):$("rp").value;$("rp").value=pid;
@@ -226,8 +230,26 @@ async function savePlan(){
 }
 async function tglPlan(id){await A(`/plans/${id}/toggle`,"PATCH");loadPlans()}
 async function delPlan(id){if(confirm("Delete this plan?")){await A("/plans/"+id,"DELETE");loadPlans()}}
-async function recharge(){const r=await A("/recharge","POST",{mobile:$("m").value,operator:$("ro").value,circle:$("rc").value,amount:+$("am").value,is_roaming:$("rr").checked,client_ref:crypto.randomUUID()});if(r){if(["pending","processing","otp_needed"].includes(r.status))WATCHING.add(r.id);toast("Recharge queued (#"+r.id+")");await loadHist();await me()}}
-async function loadHist(){const h=await api("/recharges");let hasActive=false;const rows="<tr><th>#</th><th>Mobile/Card</th><th>Operator</th><th>Lapu</th><th>₹</th><th>Status</th><th>Time</th></tr>"+h.map(x=>{const busy=["pending","processing","otp_needed"].includes(x.status);if(busy)hasActive=true;if(WATCHING.has(x.id)&&!busy){WATCHING.delete(x.id);toast(`Recharge #${x.id}: ${x.status}${x.operator_ref?" ("+x.operator_ref+")":""}`,x.status==="failed");me()}return `<tr><td>${x.id}</td><td>${esc(x.mobile)}</td><td>${esc(x.operator)}</td><td>${esc(x.lapu||"")}</td><td>${x.amount}</td><td>${esc(x.status)}${x.operator_ref?` <span class="muted">(${esc(x.operator_ref)})</span>`:""}${busy?` <button class="g sm" onclick="cancelTask(${x.id})">Cancel</button>`:""}</td><td>${(x.created_at||"").slice(0,16)}</td></tr>`}).join("");$("ht").innerHTML=rows;$("rt").innerHTML=rows;return hasActive}
+async function recharge(){
+ $("rbtn").disabled=true;$("rbtn").textContent="Processing...";
+ $("rech-loader").hidden=false;$("rech-loader").innerHTML='<div class="loader-box"><span class="spin"></span><span>Submitting recharge...</span></div>';
+ const r=await A("/recharge","POST",{mobile:$("m").value,operator:$("ro").value,circle:$("rc").value,amount:+$("am").value,is_roaming:$("rr").checked,client_ref:crypto.randomUUID()});
+ if(r){
+  if(["pending","processing","otp_needed"].includes(r.status)){
+   WATCHING.add(r.id);
+   $("rech-loader").innerHTML=`<div class="loader-box"><span class="spin"></span><span>Processing recharge #${r.id} (${esc(r.status)})...</span></div>`;
+  }else{
+   $("rbtn").disabled=false;$("rbtn").textContent="Recharge";$("rech-loader").hidden=true;
+  }
+  toast("Recharge queued (#"+r.id+")");await loadHist();await me();
+ }else{
+  $("rbtn").disabled=false;$("rbtn").textContent="Recharge";$("rech-loader").hidden=true;
+ }
+}
+async function loadHist(){const h=await api("/recharges");let hasActive=false,activeWatch=null;const rows="<tr><th>#</th><th>Mobile/Card</th><th>Operator</th><th>Lapu</th><th>₹</th><th>Status</th><th>Time</th></tr>"+h.map(x=>{const busy=["pending","processing","otp_needed"].includes(x.status);if(busy){hasActive=true;if(WATCHING.has(x.id))activeWatch=x}if(WATCHING.has(x.id)&&!busy){WATCHING.delete(x.id);const msg=`Recharge #${x.id}: ${x.status}${x.operator_ref?" ("+x.operator_ref+")":""}`;toast(msg,x.status==="failed");$("rech-loader").hidden=false;$("rech-loader").innerHTML=`<div class="loader-box"><span class="badge ${x.status==="success"?"on1":(x.status==="failed"?"off1":"")}" style="${x.status==="verify"?"background:#d9822b":""}">${esc(x.status)}</span><span>${esc(msg)}</span></div>`;me()}return `<tr><td>${x.id}</td><td>${esc(x.mobile)}</td><td>${esc(x.operator)}</td><td>${esc(x.lapu||"")}</td><td>${x.amount}</td><td>${esc(x.status)}${x.operator_ref?` <span class="muted">(${esc(x.operator_ref)})</span>`:""}${busy?` <button class="g sm" onclick="cancelTask(${x.id})">Cancel</button>`:""}</td><td>${(x.created_at||"").slice(0,16)}</td></tr>`}).join("");$("ht").innerHTML=rows;$("rt").innerHTML=rows;
+ if(activeWatch){$("rbtn").disabled=true;$("rbtn").textContent="Processing...";$("rech-loader").hidden=false;$("rech-loader").innerHTML=`<div class="loader-box"><span class="spin"></span><span>Recharge #${activeWatch.id} is ${esc(activeWatch.status)}...</span></div>`}
+ else if(!WATCHING.size&&$("rbtn").disabled){$("rbtn").disabled=false;$("rbtn").textContent="Recharge"}
+ return hasActive}
 async function loadDay(){const d=await api("/daybook");$("dt").innerHTML="<tr><th>Time</th><th>Type</th><th>Amount</th><th>Balance</th><th>Note</th></tr>"+d.map(x=>`<tr><td>${(x.created_at||"").slice(0,16)}</td><td>${x.kind}</td><td>${x.amount}</td><td>${x.balance_after}</td><td>${x.note||""}</td></tr>`).join("")}
 function clrLogs(){$("lfo").selectedIndex=0;$("lfs").selectedIndex=0;$("lfq").value="";loadLogs()}
 async function loadLogs(){
@@ -245,6 +267,6 @@ async function init(){try{await me()}catch(e){T="";localStorage.removeItem("t");
  const ops=opt(OPS,"Select Operator");$("op").innerHTML=ops;$("fo").innerHTML=opt(OPS,"Select Operator");$("ro").innerHTML=opt(OPS,"Operator");$("pfo").innerHTML=opt(OPS,"All Operators");$("pop").innerHTML=ops;$("lfo").innerHTML=opt(OPS,"All Operators");
  $("ci").innerHTML=opt(CIR,"Select Circle");$("fc").innerHTML=opt(CIR,"Circle");$("rc").innerHTML=opt(CIR,"Circle");$("pfc").innerHTML=opt(CIR,"All Circles");$("pci").innerHTML=opt(CIR,"All Circles");
  $("rpt").innerHTML=opt(PTYPES,"All Types");$("pft").innerHTML=opt(PTYPES,"All Types");$("ppt").innerHTML=PTYPES.map(x=>`<option>${x}</option>`).join("");
- await loadDealers();go("home");setInterval(poll,2500);setInterval(()=>{if(!OTP){if(!$("home").hidden)loadLapus();if(!$("rech").hidden||!$("rep").hidden||WATCHING.size)loadHist()}},2000)}
+ await loadDealers();go("home");setInterval(poll,2500);setInterval(()=>{if(!OTP){if(!$("home").hidden)loadLapus();if(!$("rech").hidden||!$("rep").hidden)loadHist()}},2000);setInterval(()=>{if(WATCHING.size&&!OTP)loadHist()},1000)}
 if(T)init();
 </script></body></html>
