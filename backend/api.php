@@ -289,6 +289,9 @@ try {
     if ($path === '/auth/register' && $method === 'POST') {
         $username = requiredString($body, 'username');
         $password = requiredString($body, 'password');
+        if (strlen($password) < 4) {
+            fail('Password must be at least 4 characters', 400);
+        }
         $token = bin2hex(random_bytes(24));
         try {
             executeSql(

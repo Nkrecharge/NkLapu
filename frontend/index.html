@@ -24,12 +24,21 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
 .plan-item{border:1px solid var(--bd);border-radius:6px;padding:8px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .plan-item:hover,.plan-item.sel{border-color:var(--pri);background:rgba(42,143,196,.09)}
 .plan-amt{font-weight:700;color:var(--pri);white-space:nowrap}
-#toast{position:fixed;top:10px;right:10px;z-index:99}#toast div{background:var(--ok);color:#fff;padding:10px 14px;border-radius:5px;margin-bottom:6px}
+#toast{position:fixed;top:10px;right:10px;z-index:99}#toast div{background:var(--ok);color:#fff;padding:10px 14px;border-radius:5px;margin-bottom:6px}#toast div.err{background:var(--bad)}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;background:var(--bd);color:var(--tx)}.tabs button.on{background:var(--pri);color:#fff}
 </style></head><body>
 <div id="toast"></div>
-<header><b>Lapu Robotic Exchange</b><span><span id="wal"></span> <a href="#" onclick="logout()" style="color:#fff">Logout</a></span></header>
-<div id="login" class="card" style="max-width:360px;margin:30px auto"><h3>Login</h3><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password">
-<button onclick="auth('login')">Login</button> <button class="g" onclick="auth('register')">Register</button></div>
+<header><b>Lapu Robotic Exchange</b><span id="hdr-user" hidden><span id="wal"></span> <a href="#" onclick="logout()" style="color:#fff">Logout</a></span></header>
+<div id="login" class="card" style="max-width:360px;margin:30px auto">
+  <div class="tabs"><button type="button" id="tab-login" class="on" onclick="setAuthMode('login')">Login</button><button type="button" id="tab-reg" onclick="setAuthMode('register')">Register</button></div>
+  <form id="auth-form" onsubmit="authSubmit(event)">
+    <input id="u" placeholder="Username / Mobile" autocomplete="username" required>
+    <input id="p" type="password" placeholder="Password" autocomplete="current-password" required>
+    <input id="p2" type="password" placeholder="Confirm Password" autocomplete="new-password" hidden>
+    <div id="ae" class="hint" style="min-height:16px;margin-bottom:6px"></div>
+    <button type="submit" id="abtn" style="width:100%">Login</button>
+  </form>
+</div>
 <div id="app" hidden><nav><a id="n-home" onclick="go('home')">Lapu</a><a id="n-rech" onclick="go('rech')">Recharge</a><a id="n-plans" onclick="go('plans')">Plans</a><a id="n-rep" onclick="go('rep')">OP Report</a><a id="n-day" onclick="go('day')">Daybook</a></nav>
 <main>
 <section id="home"><div class="cards" id="sum"></div>
@@ -83,19 +92,23 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer
 <p>Please enter the OTP sent to <b id="on"></b></p><input id="ov" placeholder="Enter OTP..." inputmode="numeric"><div id="oe" class="hint" style="min-height:16px;margin-bottom:6px"></div><button onclick="subOtp()">Submit OTP</button> <button class="g" onclick="cancelOtp()">Cancel Task</button></div></div></div>
 
 <script>
-const API=new URL("../backend/api.php",location.href).href;let T=localStorage.getItem("t")||"",OTP=null,EDIT=null,PEDIT=null,RECH_PLANS={},ALL_PLANS={};
+const API=new URL("../backend/api.php",location.href).href;let T=localStorage.getItem("t")||"",AUTH_MODE="login",OTP=null,EDIT=null,PEDIT=null,RECH_PLANS={},ALL_PLANS={},WATCHING=new Set();
 const OPS=["AIRTEL","AIRTEL DTH","VODAFONEIDEA","JIO","JIO LITE","BSNL","SUN DIRECT","DISH TV","TATASKY"];
 const CIR=["ANDHRA PRADESH","ASSAM","BIHAR","CHENNAI","CHHATTISGARH","DELHI","GUJARAT","HARYANA","HIMACHAL PRADESH","JAMMU KASHMIR","JHARKHAND","KARNATAKA","KERALA","KOLKATA","MADHYA PRADESH","MAHARASHTRA","MUMBAI","NESA","ORISSA","PUNJAB","RAJASTHAN","TAMIL NADU","UP EAST","UP WEST","WEST BENGAL"];
 const PTYPES=["Popular","Unlimited","Data","Topup","DTH Pack","Roaming"];
 const APPN={"AIRTEL":"Mitra App","AIRTEL DTH":"Mitra App","VODAFONEIDEA":"VI App","SUN DIRECT":"Reseller Buzz App"};
 const $=i=>document.getElementById(i),opt=(a,h)=>`<option value="">${h}</option>`+a.map(x=>`<option>${x}</option>`).join("");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function toast(m){const d=document.createElement("div");d.textContent=m;$("toast").append(d);setTimeout(()=>d.remove(),3500)}
+function toast(m,err=false){const d=document.createElement("div");if(err)d.className="err";d.textContent=m;$("toast").append(d);setTimeout(()=>d.remove(),3500)}
 async function api(p,m="GET",b){const [route,query]=p.split("?",2),url=new URL(API);url.searchParams.set("path",route);if(query)new URLSearchParams(query).forEach((v,k)=>url.searchParams.set(k,v));const r=await fetch(url,{method:m,headers:{"Content-Type":"application/json",Authorization:"Bearer "+T},body:b?JSON.stringify(b):undefined});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"Error");return d}
-const A=async(...a)=>{try{return await api(...a)}catch(e){toast("⚠ "+e.message)}};
+const A=async(...a)=>{try{return await api(...a)}catch(e){toast("⚠ "+e.message,true)}};
 function cm(i){$(i).style.display="none"} function sm(i){$(i).style.display="flex"}
-async function auth(k){try{const d=await api("/auth/"+k,"POST",{username:$("u").value,password:$("p").value});T=d.token;localStorage.setItem("t",T);init()}catch(e){toast(e.message)}}
+function setAuthMode(mode){AUTH_MODE=mode;$("tab-login").className=mode==="login"?"on":"";$("tab-reg").className=mode==="register"?"on":"";$("p2").hidden=mode!=="register";$("p2").required=mode==="register";$("p").autocomplete=mode==="register"?"new-password":"current-password";$("abtn").textContent=mode==="register"?"Create Account":"Login";$("ae").textContent=""}
+async function authSubmit(ev){ev.preventDefault();const u=$("u").value.trim(),p=$("p").value,p2=$("p2").value;$("ae").textContent="";
+ if(!u||!p){$("ae").textContent="Username and password are required";return}
+ if(AUTH_MODE==="register"){if(p.length<4){$("ae").textContent="Password must be at least 4 characters";return}if(p!==p2){$("ae").textContent="Passwords do not match";return}}
+ $("abtn").disabled=true;try{const d=await api("/auth/"+AUTH_MODE,"POST",{username:u,password:p});T=d.token;localStorage.setItem("t",T);$("p").value="";$("p2").value="";await init()}catch(e){$("ae").textContent=e.message;toast(e.message,true)}finally{$("abtn").disabled=false}}
 function logout(){localStorage.removeItem("t");location.reload()}
 function go(s){["home","rech","plans","rep","day"].forEach(x=>{$(x).hidden=x!=s;$("n-"+x).className=x==s?"on":""});({home:loadLapus,rech:openRech,plans:loadPlans,rep:loadHist,day:loadDay})[s]()}
 function clr(){["fs","fn"].forEach(i=>$(i).value="");["fo","fst","fd","fc"].forEach(i=>$(i).selectedIndex=0);loadLapus()}
@@ -168,18 +181,18 @@ async function savePlan(){
 }
 async function tglPlan(id){await A(`/plans/${id}/toggle`,"PATCH");loadPlans()}
 async function delPlan(id){if(confirm("Delete this plan?")){await A("/plans/"+id,"DELETE");loadPlans()}}
-async function recharge(){const r=await A("/recharge","POST",{mobile:$("m").value,operator:$("ro").value,circle:$("rc").value,amount:+$("am").value,is_roaming:$("rr").checked,client_ref:crypto.randomUUID()});if(r){toast("Recharge queued");loadHist();me()}}
-async function loadHist(){const h=await api("/recharges");const rows="<tr><th>#</th><th>Mobile/Card</th><th>Operator</th><th>Lapu</th><th>₹</th><th>Status</th><th>Time</th></tr>"+h.map(x=>{const busy=["pending","processing","otp_needed"].includes(x.status);return `<tr><td>${x.id}</td><td>${esc(x.mobile)}</td><td>${esc(x.operator)}</td><td>${esc(x.lapu||"")}</td><td>${x.amount}</td><td>${esc(x.status)}${x.operator_ref?` <span class="muted">(${esc(x.operator_ref)})</span>`:""}${busy?` <button class="g sm" onclick="cancelTask(${x.id})">Cancel</button>`:""}</td><td>${(x.created_at||"").slice(0,16)}</td></tr>`}).join("");$("ht").innerHTML=rows;$("rt").innerHTML=rows}
+async function recharge(){const r=await A("/recharge","POST",{mobile:$("m").value,operator:$("ro").value,circle:$("rc").value,amount:+$("am").value,is_roaming:$("rr").checked,client_ref:crypto.randomUUID()});if(r){if(["pending","processing","otp_needed"].includes(r.status))WATCHING.add(r.id);toast("Recharge queued (#"+r.id+")");await loadHist();await me()}}
+async function loadHist(){const h=await api("/recharges");let hasActive=false;const rows="<tr><th>#</th><th>Mobile/Card</th><th>Operator</th><th>Lapu</th><th>₹</th><th>Status</th><th>Time</th></tr>"+h.map(x=>{const busy=["pending","processing","otp_needed"].includes(x.status);if(busy)hasActive=true;if(WATCHING.has(x.id)&&!busy){WATCHING.delete(x.id);toast(`Recharge #${x.id}: ${x.status}${x.operator_ref?" ("+x.operator_ref+")":""}`,x.status==="failed");me()}return `<tr><td>${x.id}</td><td>${esc(x.mobile)}</td><td>${esc(x.operator)}</td><td>${esc(x.lapu||"")}</td><td>${x.amount}</td><td>${esc(x.status)}${x.operator_ref?` <span class="muted">(${esc(x.operator_ref)})</span>`:""}${busy?` <button class="g sm" onclick="cancelTask(${x.id})">Cancel</button>`:""}</td><td>${(x.created_at||"").slice(0,16)}</td></tr>`}).join("");$("ht").innerHTML=rows;$("rt").innerHTML=rows;return hasActive}
 async function loadDay(){const d=await api("/daybook");$("dt").innerHTML="<tr><th>Time</th><th>Type</th><th>Amount</th><th>Balance</th><th>Note</th></tr>"+d.map(x=>`<tr><td>${(x.created_at||"").slice(0,16)}</td><td>${x.kind}</td><td>${x.amount}</td><td>${x.balance_after}</td><td>${x.note||""}</td></tr>`).join("")}
 // live OTP: robot asks -> modal pops -> user types -> robot continues
 async function poll(){try{const p=await api("/otp-pending");if(p.length&&(!OTP||OTP.id!==p[0].id)){OTP=p[0];$("on").textContent=OTP.number;$("ov").value="";$("oe").textContent="";sm("om")}if(!p.length&&OTP){OTP=null;cm("om");loadLapus()}}catch(e){}}
 async function subOtp(){if(!OTP)return;const otp=$("ov").value.trim();if(!otp){$("oe").textContent="OTP is required";return}$("oe").textContent="";try{await api(`/recharge/${OTP.id}/otp`,"POST",{otp});toast("OTP submitted, please wait");OTP=null;cm("om");setTimeout(()=>{loadLapus();me()},4000)}catch(e){$("oe").textContent=e.message;toast("⚠ "+e.message)}}
 async function cancelOtp(){if(!OTP)return;try{const r=await api(`/task/${OTP.id}/cancel`,"POST");toast(r.message||"Task cancelled");OTP=null;cm("om");loadLapus()}catch(e){$("oe").textContent=e.message;toast("⚠ "+e.message)}}
 async function me(){const m=await api("/me");$("wal").textContent="₹"+m.wallet}
-async function init(){try{await me()}catch(e){return}$("login").hidden=true;$("app").hidden=false;
+async function init(){try{await me()}catch(e){T="";localStorage.removeItem("t");return}$("login").hidden=true;$("app").hidden=false;$("hdr-user").hidden=false;
  const ops=opt(OPS,"Select Operator");$("op").innerHTML=ops;$("fo").innerHTML=opt(OPS,"Select Operator");$("ro").innerHTML=opt(OPS,"Operator");$("pfo").innerHTML=opt(OPS,"All Operators");$("pop").innerHTML=ops;
  $("ci").innerHTML=opt(CIR,"Select Circle");$("fc").innerHTML=opt(CIR,"Circle");$("rc").innerHTML=opt(CIR,"Circle");$("pfc").innerHTML=opt(CIR,"All Circles");$("pci").innerHTML=opt(CIR,"All Circles");
  $("rpt").innerHTML=opt(PTYPES,"All Types");$("pft").innerHTML=opt(PTYPES,"All Types");$("ppt").innerHTML=PTYPES.map(x=>`<option>${x}</option>`).join("");
- await loadDealers();go("home");setInterval(poll,2500);setInterval(()=>{if(!$("home").hidden&&!OTP)loadLapus()},5000)}
+ await loadDealers();go("home");setInterval(poll,2500);setInterval(()=>{if(!OTP){if(!$("home").hidden)loadLapus();if(!$("rech").hidden||!$("rep").hidden||WATCHING.size)loadHist()}},2000)}
 if(T)init();
 </script></body></html>
