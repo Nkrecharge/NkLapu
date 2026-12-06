@@ -145,8 +145,33 @@ function secretKey(): string
     return $key;
 }
 
+function serverWorkerKey(): string
+{
+    $configured = getenv('LAPU_WORKER_KEY');
+    return ($configured !== false && $configured !== '')
+        ? $configured
+        : hash_hmac('sha256', 'lapu-server-worker-v1', secretKey());
+}
+
 function agentDevice(string $code, string $key): array
 {
+    if ($code === '*') {
+        if ($key === '' || !hash_equals(serverWorkerKey(), $key)) {
+            fail('Invalid device credentials', 401);
+        }
+        $ops = array_values(array_unique(array_filter(array_map(
+            static fn (string $s): string => strtoupper(trim($s)),
+            explode(',', (string)requestQuery('operators', ''))
+        ))));
+        if (!$ops) {
+            fail('Worker operators are required', 400);
+        }
+        $placeholders = implode(',', array_fill(0, count($ops), '?'));
+        $stmt = database()->prepare("UPDATE devices SET last_seen = CURRENT_TIMESTAMP WHERE operator IN ({$placeholders})");
+        $stmt->execute($ops);
+        return ['id' => 0, 'wildcard' => true, 'operators' => $ops];
+    }
+
     $device = queryOne(
         'SELECT * FROM devices WHERE code = :code AND agent_key = :agent_key',
         ['code' => $code, 'agent_key' => $key]
@@ -156,6 +181,14 @@ function agentDevice(string $code, string $key): array
     }
     executeSql('UPDATE devices SET last_seen = CURRENT_TIMESTAMP WHERE id = :id', ['id' => $device['id']]);
     return $device;
+}
+
+function agentOwnsTask(array $device, array $taskRow): bool
+{
+    if (!empty($device['wildcard'])) {
+        return in_array(strtoupper((string)($taskRow['operator'] ?? '')), $device['operators'], true);
+    }
+    return (int)($taskRow['device_id'] ?? 0) === (int)$device['id'];
 }
 
 function requestQuery(string $key, $default = null)
@@ -790,13 +823,26 @@ try {
         $pdo = database();
         $pdo->beginTransaction();
         try {
-            $job = queryOne(
-                "SELECT r.id, r.kind, r.mobile, r.amount, r.lapu_id, r.is_roaming
-                 FROM recharges r JOIN lapus l ON l.id = r.lapu_id
-                 WHERE r.status = 'pending' AND l.device_id = :device_id
-                 ORDER BY (r.kind = 'recharge'), r.id LIMIT 1 FOR UPDATE",
-                ['device_id' => $device['id']]
-            );
+            if (!empty($device['wildcard'])) {
+                $ops = $device['operators'];
+                $placeholders = implode(',', array_fill(0, count($ops), '?'));
+                $stmt = $pdo->prepare(
+                    "SELECT r.id, r.kind, r.mobile, r.amount, r.lapu_id, r.is_roaming
+                     FROM recharges r JOIN lapus l ON l.id = r.lapu_id
+                     WHERE r.status = 'pending' AND l.operator IN ({$placeholders})
+                     ORDER BY (r.kind = 'recharge'), r.id LIMIT 1 FOR UPDATE"
+                );
+                $stmt->execute($ops);
+                $job = $stmt->fetch() ?: null;
+            } else {
+                $job = queryOne(
+                    "SELECT r.id, r.kind, r.mobile, r.amount, r.lapu_id, r.is_roaming
+                     FROM recharges r JOIN lapus l ON l.id = r.lapu_id
+                     WHERE r.status = 'pending' AND l.device_id = :device_id
+                     ORDER BY (r.kind = 'recharge'), r.id LIMIT 1 FOR UPDATE",
+                    ['device_id' => $device['id']]
+                );
+            }
             if (!$job) {
                 $pdo->commit();
                 respond(['job' => null]);
@@ -828,10 +874,10 @@ try {
         $pdo->beginTransaction();
         try {
             $row = queryOne(
-                'SELECT r.otp, l.device_id FROM recharges r JOIN lapus l ON l.id = r.lapu_id WHERE r.id = :id FOR UPDATE',
+                'SELECT r.otp, l.device_id, l.operator FROM recharges r JOIN lapus l ON l.id = r.lapu_id WHERE r.id = :id FOR UPDATE',
                 ['id' => $id]
             );
-            if (!$row || (int)$row['device_id'] !== (int)$device['id']) {
+            if (!$row || !agentOwnsTask($device, $row)) {
                 $pdo->commit();
                 fail('Task not found for this device', 404);
             }
@@ -860,10 +906,10 @@ try {
         $pdo->beginTransaction();
         try {
             $row = queryOne(
-                'SELECT r.*, l.device_id FROM recharges r JOIN lapus l ON l.id = r.lapu_id WHERE r.id = :id FOR UPDATE',
+                'SELECT r.*, l.device_id, l.operator FROM recharges r JOIN lapus l ON l.id = r.lapu_id WHERE r.id = :id FOR UPDATE',
                 ['id' => $id]
             );
-            if (!$row || (int)$row['device_id'] !== (int)$device['id']) {
+            if (!$row || !agentOwnsTask($device, $row)) {
                 fail('Task not found for this device', 404);
             }
             if (in_array($row['status'], ['success', 'failed', 'verify'], true)) {

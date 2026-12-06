@@ -21,6 +21,7 @@ final class RobotConfig
     public string $serial = '';
     public string $code = '';
     public string $key = '';
+    public array $operators = [];
     public string $adb = 'adb';
     public string $flowsPath = __DIR__ . DIRECTORY_SEPARATOR . 'flows.json';
     public bool $once = false;
@@ -54,6 +55,10 @@ function parseConfig(array $argv): RobotConfig
     $cfg->serial = getenv('LAPU_ADB_SERIAL') ?: '';
     $cfg->code = getenv('LAPU_DEVICE_CODE') ?: '';
     $cfg->key = getenv('LAPU_AGENT_KEY') ?: '';
+    $opsEnv = getenv('LAPU_OPERATORS') ?: '';
+    if ($opsEnv !== '') {
+        $cfg->operators = array_values(array_filter(array_map('trim', explode(',', $opsEnv))));
+    }
     $cfg->adb = getenv('LAPU_ADB_BIN') ?: $cfg->adb;
 
     $configPath = __DIR__ . DIRECTORY_SEPARATOR . 'robot.json';
@@ -93,6 +98,9 @@ function parseConfig(array $argv): RobotConfig
         }
         if (!empty($json['adb'])) {
             $cfg->adb = (string)$json['adb'];
+        }
+        if (!empty($json['operators']) && is_array($json['operators'])) {
+            $cfg->operators = array_values(array_filter(array_map('strval', $json['operators'])));
         }
         $serialHint = $flags['serial'] ?? ($positional[0] ?? ($json['serial'] ?? ''));
         if (!empty($json['devices']) && is_array($json['devices']) && $serialHint !== '' && isset($json['devices'][$serialHint])) {
@@ -143,6 +151,9 @@ function parseConfig(array $argv): RobotConfig
     }
     if (isset($flags['adb'])) {
         $cfg->adb = $flags['adb'];
+    }
+    if (isset($flags['operators'])) {
+        $cfg->operators = array_values(array_filter(array_map('trim', explode(',', $flags['operators']))));
     }
 
     return $cfg;
@@ -478,9 +489,18 @@ function httpJson(RobotConfig $cfg, string $method, string $path, array $query =
     return $data;
 }
 
+function agentQuery(RobotConfig $cfg, array $extra = []): array
+{
+    $q = ['code' => $cfg->code, 'key' => $cfg->key];
+    if ($cfg->code === '*' && $cfg->operators) {
+        $q['operators'] = implode(',', $cfg->operators);
+    }
+    return $q + $extra;
+}
+
 function sendHeartbeat(RobotConfig $cfg): void
 {
-    httpJson($cfg, 'POST', '/agent/heartbeat', ['code' => $cfg->code, 'key' => $cfg->key], []);
+    httpJson($cfg, 'POST', '/agent/heartbeat', agentQuery($cfg), []);
 }
 
 function reportResult(RobotConfig $cfg, int $taskId, string $status, ?string $note = null, ?float $balance = null): void
@@ -494,7 +514,7 @@ function reportResult(RobotConfig $cfg, int $taskId, string $status, ?string $no
     if ($balance !== null) {
         $payload['balance'] = $balance;
     }
-    httpJson($cfg, 'POST', '/agent/result', ['code' => $cfg->code, 'key' => $cfg->key], $payload);
+    httpJson($cfg, 'POST', '/agent/result', agentQuery($cfg), $payload);
 }
 
 function captureFailureArtifacts(RobotConfig $cfg, int $taskId, string $step, string $error, ?string $lastXml): string
@@ -541,7 +561,7 @@ function waitForOtp(RobotConfig $cfg, int $taskId, int $timeoutSec = 180): strin
     reportResult($cfg, $taskId, 'otp_needed', 'Waiting for OTP');
     $deadline = time() + $timeoutSec;
     while (time() < $deadline) {
-        $res = httpJson($cfg, 'GET', '/agent/otp', ['code' => $cfg->code, 'key' => $cfg->key, 'recharge_id' => $taskId]);
+        $res = httpJson($cfg, 'GET', '/agent/otp', agentQuery($cfg, ['recharge_id' => $taskId]));
         if (!empty($res['otp'])) {
             logMsg($cfg->serial, "Task #{$taskId}: received OTP from panel");
             return (string)$res['otp'];
@@ -928,6 +948,12 @@ function runSelfTest(): void
     $noPopupXml = simplexml_load_string('<h><TextView text="RECHARGE"/></h>');
     assert(sdDismissResultPopup('http://127.0.0.1:4723', 'test', $noPopupXml) === $noPopupXml, 'Popup helper must be a no-op without Status:');
 
+    $wcCfg = new RobotConfig();
+    $wcCfg->code = '*';
+    $wcCfg->key = 'k';
+    $wcCfg->operators = ['SUN DIRECT'];
+    assert(agentQuery($wcCfg) === ['code' => '*', 'key' => 'k', 'operators' => 'SUN DIRECT'], 'Wildcard agentQuery failed');
+
     echo "robot.php self-test PASS\n";
 }
 
@@ -950,10 +976,10 @@ function main(array $argv): int
         logMsg($cfg->serial, 'Dry-run finished (no taps, text input, or API calls were made).');
         return 0;
     }
-    if ($cfg->serial === '' || $cfg->code === '' || $cfg->key === '') {
+    if ($cfg->serial === '' || $cfg->code === '' || $cfg->key === '' || ($cfg->code === '*' && !$cfg->operators)) {
         fwrite(STDERR, "Usage: php robot.php <adb-serial> <device-code> <agent-key>\n");
         fwrite(STDERR, "   or: php robot.php <adb-serial> --dry <operator> [kind]\n");
-        fwrite(STDERR, "   or configure robot.json (see robot.example.json) and run: php robot.php <adb-serial>\n");
+        fwrite(STDERR, "   or configure robot.json (see robot.example.json; code '*' requires operators list)\n");
         return 1;
     }
 
@@ -967,7 +993,7 @@ function main(array $argv): int
 
     while (true) {
         try {
-            $resp = httpJson($cfg, 'GET', '/agent/next', ['code' => $cfg->code, 'key' => $cfg->key]);
+            $resp = httpJson($cfg, 'GET', '/agent/next', agentQuery($cfg));
             $job = $resp['job'] ?? null;
             if (!$job) {
                 if ($cfg->once) {
