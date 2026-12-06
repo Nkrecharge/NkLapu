@@ -1,45 +1,76 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lapu Robotic Exchange</title>
 <style>
-:root{--bg:#eef3f7;--card:#fff;--tx:#1b2a3a;--pri:#2a8fc4;--pri2:#1f6fa0;--bd:#cfd8e0;--ok:#2e9e46;--bad:#d9332b}
-@media(prefers-color-scheme:dark){:root{--bg:#10171e;--card:#18222c;--tx:#e6edf3;--bd:#2c3b49}}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);font-size:14px}
-header{background:linear-gradient(#35a6dc,var(--pri2));color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
-nav{display:flex;gap:4px;overflow-x:auto;background:var(--pri2)}nav a{color:#fff;padding:10px 14px;text-decoration:none;white-space:nowrap;cursor:pointer}
-nav a.on{background:var(--pri)}main{padding:10px;max-width:1200px;margin:auto}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:12px}
-input,select,textarea,button{width:100%;padding:9px;margin:3px 0 8px;border:1px solid var(--bd);border-radius:5px;font-size:15px;background:var(--card);color:var(--tx)}
-button{background:var(--pri);color:#fff;border:0;cursor:pointer;width:auto;padding:9px 14px}button.g{background:#6b7c8c}button.sm{padding:3px 8px;font-size:12px;margin:2px 0 0}
-.cards{display:flex;gap:8px;flex-wrap:wrap}.bal{background:#111;color:#fff;border-radius:5px;padding:6px 10px}.bal b{color:#7fd1ff}
-.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
-.w{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th{background:#bfe3f5;color:#123;text-align:left}
-td,th{padding:6px 8px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer;font-size:17px;margin-right:6px}
-.tg{display:inline-block;width:42px;padding:3px 0;text-align:center;border-radius:12px;color:#fff;cursor:pointer;font-size:12px}.on1{background:var(--ok)}.off1{background:var(--bad)}
-.badge{padding:2px 8px;border-radius:10px;color:#fff;font-size:12px}
-.modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 8px;z-index:9}
-.mb{background:var(--card);border-radius:8px;width:100%;max-width:640px;overflow:hidden}.mh{background:linear-gradient(#35a6dc,var(--pri2));color:#fff;padding:12px;text-align:center;position:relative}
-.mh i{position:absolute;right:12px;cursor:pointer;font-style:normal}.mc{padding:12px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 12px}
-.row{display:flex;gap:6px;align-items:center}.row input{width:auto;margin:0}.hint{color:var(--bad);font-size:12px}.muted{opacity:.75;font-size:12px}
-.plan-list{max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-top:6px}
-.plan-item{border:1px solid var(--bd);border-radius:6px;padding:8px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.plan-item:hover,.plan-item.sel{border-color:var(--pri);background:rgba(42,143,196,.09)}
-.plan-amt{font-weight:700;color:var(--pri);white-space:nowrap}
-#toast{position:fixed;top:10px;right:10px;z-index:99}#toast div{background:var(--ok);color:#fff;padding:10px 14px;border-radius:5px;margin-bottom:6px}#toast div.err{background:var(--bad)}
-.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;background:var(--bd);color:var(--tx)}.tabs button.on{background:var(--pri);color:#fff}
+:root{--bg:#f1f5f9;--card:#fff;--tx:#0f172a;--mut:#475569;--pri:#0369a1;--pri2:#075985;--lnk:#0284c7;--bd:#cbd5e1;--ok:#15803d;--bad:#b91c1c;--inp:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1219;--card:#141e28;--tx:#e2e8f0;--mut:#94a3b8;--pri:#0369a1;--pri2:#075985;--lnk:#38bdf8;--bd:#263544;--inp:#0f1720}}
+*{box-sizing:border-box}
+::selection{background:var(--pri);color:#fff}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--tx);font-size:14px;line-height:1.45;caret-color:var(--pri)}
+header{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;padding:11px 16px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:15px;letter-spacing:-.01em}
+nav{display:flex;gap:4px;overflow-x:auto;background:var(--pri2);padding:0 10px}
+nav a{color:rgba(255,255,255,.88);padding:10px 14px;text-decoration:none;white-space:nowrap;cursor:pointer;font-weight:500;border-bottom:2px solid transparent;transition:background .15s ease-out,color .15s ease-out}
+nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
+nav a.on{color:#fff;background:rgba(255,255,255,.14);border-bottom-color:#fff}
+main{padding:14px;max-width:1240px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+.card h3{margin:0 0 12px;font-size:16px;font-weight:700;letter-spacing:-.015em}
+label{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:8px 0 4px}
+.lbl-row{display:flex;justify-content:space-between;align-items:center;margin:8px 0 4px}
+.lbl-row label{margin:0}
+.link-inline{font-size:12px;font-weight:600;color:var(--lnk);text-decoration:none;cursor:pointer}
+.link-inline:hover{text-decoration:underline}
+input,select,textarea{width:100%;padding:9px 11px;margin:0 0 8px;border:1px solid var(--bd);border-radius:8px;font-size:14px;background:var(--inp);color:var(--tx);transition:border-color .15s ease-out,box-shadow .15s ease-out}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+button{background:var(--pri);color:#fff;border:0;border-radius:8px;cursor:pointer;width:auto;padding:9px 16px;font-size:14px;font-weight:600;transition:opacity .15s ease-out,transform .12s ease-out}
+button:hover:not(:disabled){opacity:.92}
+button:active:not(:disabled){transform:translateY(1px)}
+button.g{background:#64748b;color:#fff}
+button.sm{padding:4px 10px;font-size:12px;margin:2px 0 0;border-radius:6px}
+.pw-wrap{position:relative;margin:0 0 8px}
+.pw-wrap input{margin:0;padding-right:38px}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;color:var(--mut);border:0;padding:5px;margin:0;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px}
+.pw-eye:hover{color:var(--tx);background:rgba(148,163,184,.15)}
+.pw-eye svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cards{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.bal{background:#0f172a;color:#fff;border-radius:8px;padding:7px 12px;font-variant-numeric:tabular-nums}.bal b{color:#38bdf8}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:8px}
+.filters input,.filters select{margin:0}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}th{background:rgba(2,132,199,.12);color:var(--tx);font-size:12px;font-weight:700;text-align:left}
+td,th{padding:8px 10px;border-bottom:1px solid var(--bd)}.act span{cursor:pointer;font-size:16px;margin-right:6px}
+.tg{display:inline-block;width:42px;padding:3px 0;text-align:center;border-radius:12px;color:#fff;cursor:pointer;font-size:12px;font-weight:600}.on1{background:var(--ok)}.off1{background:var(--bad)}
+.badge{padding:2px 8px;border-radius:10px;color:#fff;font-size:12px;font-weight:600}
+.modal{position:fixed;inset:0;background:rgba(2,6,23,.58);backdrop-filter:blur(2px);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 10px;z-index:9}
+.mb{background:var(--card);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:680px;overflow:hidden;box-shadow:0 20px 45px rgba(2,6,23,.32)}
+.mh{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;padding:13px 16px;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:space-between}
+.mh i{cursor:pointer;font-style:normal;opacity:.9;padding:2px 6px;border-radius:6px}
+.mh i:hover{background:rgba(255,255,255,.15)}
+.mc{padding:16px}
+.mf{padding:12px 16px;border-top:1px solid var(--bd);display:flex;justify-content:flex-end;gap:8px;background:rgba(148,163,184,.06)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 18px}
+.row{display:flex;gap:8px;align-items:center}.row input[type=checkbox]{width:auto;margin:0}.hint{color:var(--bad);font-size:12px}.muted{color:var(--mut);font-size:12px}
+.plan-list{max-height:350px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.plan-item{border:1px solid var(--bd);border-radius:8px;padding:10px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:flex-start;transition:border-color .15s ease-out,background .15s ease-out}
+.plan-item:hover,.plan-item.sel{border-color:var(--pri);background:rgba(2,132,199,.08)}
+.plan-amt{font-weight:700;color:var(--lnk);white-space:nowrap;font-variant-numeric:tabular-nums}
+#toast{position:fixed;top:12px;right:12px;z-index:99}#toast div{background:var(--ok);color:#fff;padding:10px 14px;border-radius:8px;margin-bottom:6px;box-shadow:0 8px 20px rgba(0,0,0,.2)}#toast div.err{background:var(--bad)}
+.tabs{display:flex;gap:6px;margin-bottom:14px;background:rgba(148,163,184,.14);padding:4px;border-radius:10px}.tabs button{flex:1;background:transparent;color:var(--mut);border-radius:7px;padding:8px}.tabs button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .spin{display:inline-block;width:15px;height:15px;border:2px solid var(--bd);border-top-color:var(--pri);border-radius:50%;animation:sp .7s linear infinite;flex-shrink:0}
 @keyframes sp{to{transform:rotate(360deg)}}
-.loader-box{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--bd);border-radius:6px;background:rgba(42,143,196,.07);margin-top:6px;font-size:13px}
+.loader-box{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--bd);border-radius:8px;background:rgba(2,132,199,.07);margin-top:8px;font-size:13px}
 button:disabled{opacity:.65;cursor:not-allowed}
 </style></head><body>
 <div id="toast"></div>
 <header><b>Lapu Robotic Exchange</b><span id="hdr-user" hidden><span id="wal"></span> <a href="#" onclick="logout()" style="color:#fff">Logout</a></span></header>
-<div id="login" class="card" style="max-width:360px;margin:30px auto">
+<div id="login" class="card" style="max-width:390px;margin:40px auto">
   <div class="tabs"><button type="button" id="tab-login" class="on" onclick="setAuthMode('login')">Login</button><button type="button" id="tab-reg" onclick="setAuthMode('register')">Register</button></div>
   <form id="auth-form" onsubmit="authSubmit(event)">
-    <input id="u" placeholder="Username / Mobile" autocomplete="username" required>
-    <input id="p" type="password" placeholder="Password" autocomplete="current-password" required>
-    <input id="p2" type="password" placeholder="Confirm Password" autocomplete="new-password" hidden>
-    <div id="ae" class="hint" style="min-height:16px;margin-bottom:6px"></div>
+    <label for="u">Username / Mobile</label>
+    <input id="u" placeholder="Enter mobile or username" autocomplete="username" required>
+    <label for="p">Password</label>
+    <div class="pw-wrap"><input id="p" type="password" placeholder="Enter password" autocomplete="current-password" required><button type="button" class="pw-eye" data-pw="p" onclick="togglePw('p',this)" aria-label="Show password"></button></div>
+    <div id="p2-wrap" hidden><label for="p2">Confirm Password</label>
+    <div class="pw-wrap"><input id="p2" type="password" placeholder="Re-enter password" autocomplete="new-password"><button type="button" class="pw-eye" data-pw="p2" onclick="togglePw('p2',this)" aria-label="Show confirm password"></button></div></div>
+    <div id="ae" class="hint" style="min-height:16px;margin-bottom:8px"></div>
     <button type="submit" id="abtn" style="width:100%">Login</button>
   </form>
 </div>
@@ -51,11 +82,16 @@ button:disabled{opacity:.65;cursor:not-allowed}
 <button onclick="loadLapus()">Search</button> <button class="g" onclick="clr()">Clear</button> <button onclick="openLapu()">+ Add Lapu</button></div>
 <div class="card w"><table id="lt"></table></div></section>
 <section id="rech" hidden><div class="two">
-<div class="card"><h3>Recharge</h3><select id="ro" onchange="loadRechPlans()"></select><select id="rc" onchange="loadRechPlans()"></select>
+<div class="card"><h3>Recharge</h3>
+<label for="ro">Operator</label><select id="ro" onchange="loadRechPlans()"></select>
+<label for="rc">Circle</label><select id="rc" onchange="loadRechPlans()"></select>
 <select id="rp" onchange="pickPlan()"><option value="">Select Plan (or enter amount manually)</option></select>
-<div class="row"><input id="m" placeholder="Mobile / Smart card number" oninput="onRechNumInput()" style="flex:1"><button type="button" id="cinfo-btn" class="g" onclick="lookupCustomerInfo()" hidden>Check Info</button></div><input id="am" type="number" step="0.01" placeholder="Amount">
-<div id="pdesc-hint" class="muted" style="margin-bottom:6px"></div>
-<div class="row"><input type="checkbox" id="rr"><label>Roaming</label></div><br><button id="rbtn" onclick="recharge()">Recharge</button><div id="rech-loader" hidden></div></div>
+<label for="m">Mobile / Smart Card Number</label>
+<div class="row" style="margin-bottom:8px"><input id="m" placeholder="Enter mobile or smart card number" oninput="onRechNumInput()" style="flex:1;margin:0"><button type="button" id="cinfo-btn" class="g" onclick="lookupCustomerInfo()" hidden>Check Info</button></div>
+<label for="am">Amount (₹)</label><input id="am" type="number" step="0.01" placeholder="Enter amount">
+<div id="pdesc-hint" class="muted" style="margin-bottom:8px"></div>
+<div class="row" style="margin-bottom:12px"><input type="checkbox" id="rr"><label for="rr" style="margin:0;cursor:pointer">Roaming recharge</label></div>
+<button id="rbtn" onclick="recharge()" style="width:100%">Recharge</button><div id="rech-loader" hidden></div></div>
 <div class="card"><h3 id="rpl-title">Available Plans</h3>
 <div id="rpl-filters" class="filters"><select id="rpt" onchange="loadRechPlans()"></select><input id="rps" placeholder="Filter plan / amount" oninput="loadRechPlans()"></div>
 <div id="rpl" class="plan-list"></div></div>
@@ -75,31 +111,34 @@ button:disabled{opacity:.65;cursor:not-allowed}
 <div class="card w"><table id="lgt"></table></div></section></main></div>
 
 <div class="modal" id="lm"><div class="mb"><div class="mh"><span id="lt2">Add Lapu</span><i onclick="cm('lm')">✕</i></div><div class="mc two">
-<div><label>Operator *</label><select id="op" onchange="opChange()"></select>
-<label>Circle *</label><select id="ci"></select>
-<label id="lblpw">App Login Password *</label><input id="ap">
-<label>Daily Home</label><div class="row"><input type="checkbox" id="rh" checked><span class="hint">Uncheck to stop resetting home limit daily</span></div><input id="dh" type="number" value="0">
-<label>Block Limit</label><input id="bl" type="number" value="0">
-<label>Remark *</label><textarea id="rm" rows="2"></textarea></div>
-<div><label>Device *</label><select id="dev"></select><a href="#" onclick="genDev();return false">Generate Device</a><br>
-<label>Lapu Number *</label><input id="num" inputmode="numeric">
-<label id="lblpin">App Recharge PIN *</label><input id="pin">
-<label>Daily Roaming Limit</label><div class="row"><input type="checkbox" id="rrr" checked><span class="hint">Uncheck to stop resetting roaming limit daily</span></div><input id="dr" type="number" value="0">
-<label>Dealer</label><select id="de"></select> <a href="#" onclick="newDealer();return false">+ dealer</a><br>
-<label>Lapu Margin</label><input id="mg" type="number" value="0"></div></div>
-<div style="padding:0 12px 12px"><button id="sv" onclick="saveLapu()">Add Lapu</button></div></div></div>
+<div><label for="op">Operator *</label><select id="op" onchange="opChange()"></select>
+<label for="ci">Circle *</label><select id="ci"></select>
+<label id="lblpw" for="ap">App Login Password *</label>
+<div class="pw-wrap"><input id="ap" type="password" autocomplete="new-password" placeholder="Enter app login password"><button type="button" class="pw-eye" data-pw="ap" onclick="togglePw('ap',this)" aria-label="Show password"></button></div>
+<label for="dh">Daily Home Limit</label><div class="row" style="margin-bottom:6px"><input type="checkbox" id="rh" checked><span class="muted">Reset home limit daily</span></div><input id="dh" type="number" value="0">
+<label for="bl">Block Limit</label><input id="bl" type="number" value="0">
+<label for="rm">Remark *</label><textarea id="rm" rows="2" placeholder="Account note / remark"></textarea></div>
+<div><div class="lbl-row"><label for="dev">Device *</label><a href="#" class="link-inline" onclick="genDev();return false">+ Generate Device</a></div><select id="dev"></select>
+<label for="num">Lapu Number *</label><input id="num" inputmode="numeric" placeholder="Registered mobile / login ID">
+<label id="lblpin" for="pin">App Recharge PIN *</label>
+<div class="pw-wrap"><input id="pin" type="password" autocomplete="new-password" placeholder="Enter recharge PIN / T-PIN"><button type="button" class="pw-eye" data-pw="pin" onclick="togglePw('pin',this)" aria-label="Show PIN"></button></div>
+<label for="dr">Daily Roaming Limit</label><div class="row" style="margin-bottom:6px"><input type="checkbox" id="rrr" checked><span class="muted">Reset roaming limit daily</span></div><input id="dr" type="number" value="0">
+<div class="lbl-row"><label for="de">Dealer</label><a href="#" class="link-inline" onclick="newDealer();return false">+ Add Dealer</a></div><select id="de"></select>
+<label for="mg">Lapu Margin (%)</label><input id="mg" type="number" step="0.01" value="0"></div></div>
+<div class="mf"><button type="button" class="g" onclick="cm('lm')">Cancel</button><button id="sv" onclick="saveLapu()">Add Lapu</button></div></div></div>
 
 <div class="modal" id="pm"><div class="mb" style="max-width:480px"><div class="mh"><span id="pt2">Add Plan</span><i onclick="cm('pm')">✕</i></div><div class="mc">
-<label>Operator *</label><select id="pop"></select>
-<label>Circle (leave blank for All Circles)</label><select id="pci"></select>
-<label>Plan Type</label><select id="ppt"></select>
-<label>Amount (₹) *</label><input id="pam" type="number" step="0.01" placeholder="e.g. 299">
-<label>Validity</label><input id="pval" placeholder="e.g. 28 Days / 1 Month">
-<label>Description *</label><textarea id="pdesc" rows="2" placeholder="Benefits / pack details"></textarea>
-<button id="psv" onclick="savePlan()">Add Plan</button></div></div></div>
+<label for="pop">Operator *</label><select id="pop"></select>
+<label for="pci">Circle (leave blank for All Circles)</label><select id="pci"></select>
+<label for="ppt">Plan Type</label><select id="ppt"></select>
+<label for="pam">Amount (₹) *</label><input id="pam" type="number" step="0.01" placeholder="e.g. 299">
+<label for="pval">Validity</label><input id="pval" placeholder="e.g. 28 Days / 1 Month">
+<label for="pdesc">Description *</label><textarea id="pdesc" rows="2" placeholder="Benefits / pack details"></textarea></div>
+<div class="mf"><button type="button" class="g" onclick="cm('pm')">Cancel</button><button id="psv" onclick="savePlan()">Add Plan</button></div></div></div>
 
-<div class="modal" id="om"><div class="mb" style="max-width:420px"><div class="mh">Login OTP<i onclick="cm('om')">✕</i></div><div class="mc">
-<p>Please enter the OTP sent to <b id="on"></b></p><input id="ov" placeholder="Enter OTP..." inputmode="numeric"><div id="oe" class="hint" style="min-height:16px;margin-bottom:6px"></div><button onclick="subOtp()">Submit OTP</button> <button class="g" onclick="cancelOtp()">Cancel Task</button></div></div></div>
+<div class="modal" id="om"><div class="mb" style="max-width:420px"><div class="mh"><span>Login OTP</span><i onclick="cm('om')">✕</i></div><div class="mc">
+<p style="margin-top:0">Please enter the OTP sent to <b id="on"></b></p><input id="ov" placeholder="Enter OTP..." inputmode="numeric"><div id="oe" class="hint" style="min-height:16px;margin-bottom:6px"></div></div>
+<div class="mf"><button type="button" class="g" onclick="cancelOtp()">Cancel Task</button><button onclick="subOtp()">Submit OTP</button></div></div></div>
 
 <script>
 const API=new URL("../backend/api.php",location.href).href;let T=localStorage.getItem("t")||"",AUTH_MODE="login",OTP=null,EDIT=null,PEDIT=null,RECH_PLANS={},ALL_PLANS={},WATCHING=new Set(),INFO_TIMER=null,LAST_INFO_KEY="",INFO_REQ=0;
@@ -114,7 +153,12 @@ async function api(p,m="GET",b){const [route,query]=p.split("?",2),url=new URL(A
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"Error");return d}
 const A=async(...a)=>{try{return await api(...a)}catch(e){toast("⚠ "+e.message,true)}};
 function cm(i){$(i).style.display="none"} function sm(i){$(i).style.display="flex"}
-function setAuthMode(mode){AUTH_MODE=mode;$("tab-login").className=mode==="login"?"on":"";$("tab-reg").className=mode==="register"?"on":"";$("p2").hidden=mode!=="register";$("p2").required=mode==="register";$("p").autocomplete=mode==="register"?"new-password":"current-password";$("abtn").textContent=mode==="register"?"Create Account":"Login";$("ae").textContent=""}
+const EYE_OPEN='<svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+function setPwHidden(id,hide=true){const el=$(id),btn=document.querySelector(`.pw-eye[data-pw="${id}"]`);if(!el||!btn)return;el.type=hide?"password":"text";btn.innerHTML=hide?EYE_OFF:EYE_OPEN;btn.setAttribute("aria-label",hide?"Show":"Hide")}
+function togglePw(id,btn){const el=$(id);if(!el)return;setPwHidden(id,el.type!=="password")}
+document.querySelectorAll(".pw-eye").forEach(b=>setPwHidden(b.dataset.pw,true));
+function setAuthMode(mode){AUTH_MODE=mode;$("tab-login").className=mode==="login"?"on":"";$("tab-reg").className=mode==="register"?"on":"";$("p2-wrap").hidden=mode!=="register";$("p2").required=mode==="register";$("p").autocomplete=mode==="register"?"new-password":"current-password";$("abtn").textContent=mode==="register"?"Create Account":"Login";$("ae").textContent="";setPwHidden("p",true);setPwHidden("p2",true)}
 async function authSubmit(ev){ev.preventDefault();const u=$("u").value.trim(),p=$("p").value,p2=$("p2").value;$("ae").textContent="";
  if(!u||!p){$("ae").textContent="Username and password are required";return}
  if(AUTH_MODE==="register"){if(p.length<4){$("ae").textContent="Password must be at least 4 characters";return}if(p!==p2){$("ae").textContent="Passwords do not match";return}}
@@ -146,7 +190,7 @@ async function genDev(){if(!$("op").value)return toast("Select operator first");
 async function newDealer(){const n=prompt("Dealer name");if(n){await A("/dealers?name="+encodeURIComponent(n),"POST");loadDealers()}}
 async function loadDealers(){const d=await api("/dealers");$("de").innerHTML=`<option value="">Select Dealer</option>`+d.map(x=>`<option value="${x.id}">${x.name}</option>`).join("");$("fd").innerHTML=`<option value="">Dealer</option>`+d.map(x=>`<option value="${x.id}">${x.name}</option>`).join("")}
 async function openLapu(l){EDIT=l?l.id:null;$("lt2").textContent=l?"Edit Lapu":"Add Lapu";$("sv").textContent=l?"Save":"Add Lapu";
- $("op").value=l?l.operator:"";opChange();await loadDev();if(l)$("dev").value=l.device;$("ci").value=l?l.circle:"";$("num").value=l?l.number:"";$("ap").value="";$("pin").value="";
+ $("op").value=l?l.operator:"";opChange();await loadDev();if(l)$("dev").value=l.device;$("ci").value=l?l.circle:"";$("num").value=l?l.number:"";$("ap").value="";$("pin").value="";setPwHidden("ap",true);setPwHidden("pin",true);
  $("dh").value=l?l.daily_home:0;$("dr").value=l?l.daily_roam:0;$("bl").value=l?l.block_limit:0;$("mg").value=l?l.margin:0;$("rm").value=l?l.remark:"";sm("lm")}
 async function saveLapu(){const b={operator:$("op").value,device_code:$("dev").value,circle:$("ci").value,number:$("num").value,app_password:$("ap").value,pin:$("pin").value,
  daily_home:+$("dh").value,daily_roam:+$("dr").value,reset_home:$("rh").checked,reset_roam:$("rrr").checked,block_limit:+$("bl").value,dealer_id:$("de").value?+$("de").value:null,remark:$("rm").value,margin:+$("mg").value};
