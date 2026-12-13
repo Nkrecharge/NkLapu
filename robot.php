@@ -704,7 +704,21 @@ function runSteps(
             } else {
                 logMsg($cfg->serial, "Task #{$taskId} [{$step}]: starting {$package}");
                 adbExec($cfg, ['shell', 'am', 'force-stop', $package]);
-                adbExec($cfg, ['shell', 'monkey', '-p', $package, '-c', 'android.intent.category.LAUNCHER', '1']);
+                $act = '';
+                try {
+                    $resolved = preg_split('/\r?\n/', trim(adbExec($cfg, ['shell', 'cmd', 'package', 'resolve-activity', '--brief', $package]))) ?: [];
+                    $last = trim((string)end($resolved));
+                    if (str_contains($last, '/')) {
+                        $act = $last;
+                    }
+                } catch (RuntimeException $e) {
+                    $act = '';
+                }
+                if ($act !== '') {
+                    adbExec($cfg, ['shell', 'am', 'start', '-n', $act]);
+                } else {
+                    adbExec($cfg, ['shell', 'monkey', '-p', $package, '-c', 'android.intent.category.LAUNCHER', '1']);
+                }
                 sleep((int)($s['wait'] ?? 4));
             }
             if (!$nodes) {
