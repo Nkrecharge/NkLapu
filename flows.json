@@ -325,5 +325,137 @@
         }
       ]
     }
+  },
+  "JIO": {
+    "package": "com.jio.jpp1",
+    "note": "Captured on JioPOS Plus V:2.4.6 (com.jio.jpp1)",
+    "flows": {
+      "login": [
+        { "action": "start_app", "name": "start_jiopos", "wait": 4 },
+        {
+          "action": "if_exists",
+          "name": "already_logged_in",
+          "timeout": 4,
+          "match": { "all_text_contains": ["Welcome back!", "Recharge"] },
+          "then": [
+            { "action": "result", "status": "success" }
+          ]
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_jio_login_screen",
+          "timeout": 12,
+          "match": { "resource_id": "com.jio.jpp1:id/edtJDSUserName" }
+        },
+        {
+          "action": "set",
+          "name": "enter_jio_user",
+          "match": { "resource_id": "com.jio.jpp1:id/edtJDSUserName" },
+          "value": "{{lapu_number}}"
+        },
+        {
+          "action": "set",
+          "name": "enter_jio_password",
+          "require_var": "app_password",
+          "match": { "resource_id": "com.jio.jpp1:id/edtJDSPassword" },
+          "value": "{{app_password}}"
+        },
+        {
+          "action": "click",
+          "name": "tap_jio_login",
+          "match": { "resource_id": "com.jio.jpp1:id/btnJSDLogin" }
+        },
+        {
+          "action": "expect",
+          "name": "confirm_jio_home",
+          "timeout": 20,
+          "match": { "all_text_contains": ["Welcome back!", "Recharge"] }
+        },
+        { "action": "result", "status": "success" }
+      ],
+      "balance": [
+        { "action": "include", "flow": "login" },
+        {
+          "action": "click",
+          "name": "open_recharge",
+          "match": { "resource_id": "com.jio.jpp1:id/txtMenuName", "text": "Recharge" }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_jio_balance",
+          "timeout": 15,
+          "match": { "text_contains": "Wallet balance" }
+        },
+        { "action": "read_balance", "name": "read_balance", "regex": "/₹\\s*([\\d,]+(?:\\.\\d+)?)/u" },
+        { "action": "result", "status": "success" }
+      ],
+      "recharge": [
+        { "action": "include", "flow": "login" },
+        {
+          "action": "click",
+          "name": "open_recharge",
+          "match": { "resource_id": "com.jio.jpp1:id/txtMenuName", "text": "Recharge" }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_jio_mobile_screen",
+          "timeout": 15,
+          "match": { "all_text_contains": ["Customer mobile number", "Confirm mobile number"] }
+        },
+        {
+          "action": "set",
+          "name": "enter_customer_mobile",
+          "match": { "class": "android.widget.EditText", "index": 0 },
+          "value": "{{mobile}}"
+        },
+        {
+          "action": "set",
+          "name": "confirm_customer_mobile",
+          "match": { "class": "android.widget.EditText", "index": 1 },
+          "value": "{{mobile}}"
+        },
+        {
+          "action": "click",
+          "name": "tap_continue",
+          "match": { "class": "android.widget.Button", "text_contains": "button Continue" }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_select_plan",
+          "timeout": 15,
+          "match": { "all_text_contains": ["Select plan", "Plan value"] }
+        },
+        {
+          "action": "set",
+          "name": "enter_plan_amount",
+          "match": { "class": "android.widget.EditText", "index": 0 },
+          "value": "{{amount}}"
+        },
+        { "action": "wait", "seconds": 2 },
+        {
+          "action": "click",
+          "name": "tap_buy_plan",
+          "match": { "class": "android.widget.Button", "text_contains": "button Buy", "index": 0 }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_cart",
+          "timeout": 15,
+          "match": { "all_text_contains": ["Cart", "Cart total"] }
+        },
+        {
+          "action": "click",
+          "name": "tap_cash_pay",
+          "match": { "class": "android.widget.Button", "text_contains": "button", "index": 0 }
+        },
+        {
+          "action": "poll_result",
+          "name": "poll_recharge_result",
+          "timeout": 40,
+          "success_any": ["Recharge completed", "Order Details", "success"],
+          "fail_any": ["fail", "insufficient", "invalid", "error"]
+        }
+      ]
+    }
   }
 }
