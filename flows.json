@@ -356,6 +356,27 @@
               "name": "tap_jio_login",
               "match": { "resource_id": "com.jio.jpp1:id/btnJSDLogin" }
             },
+            { "action": "wait", "seconds": 3 },
+            {
+              "action": "if_exists",
+              "name": "handle_jio_login_otp",
+              "timeout": 6,
+              "match": { "any_text_contains": ["OTP Validation", "OTP sent", "SENT ON"] },
+              "then": [
+                { "action": "otp", "name": "wait_panel_otp", "timeout": 180 },
+                {
+                  "action": "set",
+                  "name": "enter_jio_otp",
+                  "match": { "class": "android.widget.EditText", "index": -1 },
+                  "value": "{{otp}}"
+                },
+                {
+                  "action": "click",
+                  "name": "submit_jio_otp",
+                  "match": { "text_regex": "/^validate$/i" }
+                }
+              ]
+            },
             {
               "action": "expect",
               "name": "confirm_jio_home",

@@ -389,6 +389,9 @@ function selectNode(array $nodes, array $match, string $stepName, string $serial
 {
     $found = findNodes($nodes, $match);
     $idx = isset($match['index']) ? (int)$match['index'] : 0;
+    if ($idx < 0) {
+        $idx += count($found); // negative index counts from the end
+    }
     if (!isset($found[$idx])) {
         $desc = json_encode($match, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         throw new RuntimeException(
