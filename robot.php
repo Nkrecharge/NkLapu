@@ -1147,6 +1147,18 @@ function sdHideKeyboard(string $base, string $sid): void
     }
 }
 
+function sdLaunchApp(RobotConfig $cfg, string $base, string $sid, string $pkg): SimpleXMLElement
+{
+    try {
+        sdApi($base, 'POST', "/session/{$sid}/execute/sync", ['script' => 'mobile: activateApp', 'args' => [['appId' => $pkg]]]);
+    } catch (RuntimeException $e) {
+        adbExec($cfg, ['shell', 'am', 'start', '-n', "{$pkg}/.LoadingPage"]);
+    }
+    sdFind($base, $sid, '//*[@package="' . $pkg . '"]', 12);
+    sleep(2);
+    return sdScreenXml($base, $sid);
+}
+
 function sdEnsureApp(RobotConfig $cfg, string $base, string $sid, ?SimpleXMLElement $xml = null): SimpleXMLElement
 {
     $pkg = 'com.sundirect.rbuzz.retailerapp';
@@ -1154,10 +1166,7 @@ function sdEnsureApp(RobotConfig $cfg, string $base, string $sid, ?SimpleXMLElem
     if ($xml->xpath('//*[@package="' . $pkg . '"]')) {
         return $xml;
     }
-    adbExec($cfg, ['shell', 'monkey', '-p', $pkg, '-c', 'android.intent.category.LAUNCHER', '1']);
-    sdFind($base, $sid, '//*[@package="' . $pkg . '"]', 12);
-    sleep(2);
-    return sdScreenXml($base, $sid);
+    return sdLaunchApp($cfg, $base, $sid, $pkg);
 }
 
 function sdDismissResultPopup(string $base, string $sid, SimpleXMLElement $xml): SimpleXMLElement
@@ -1199,10 +1208,7 @@ function sdOpenRechargeScreen(RobotConfig $cfg, string $base, string $sid, Simpl
     if (!$xml->xpath($smcXp) && !$xml->xpath($rechXp) && !sdIsLoggedOut($xml)) {
         $pkg = 'com.sundirect.rbuzz.retailerapp';
         adbExec($cfg, ['shell', 'am', 'force-stop', $pkg]);
-        adbExec($cfg, ['shell', 'monkey', '-p', $pkg, '-c', 'android.intent.category.LAUNCHER', '1']);
-        sdFind($base, $sid, '//*[@package="' . $pkg . '"]', 12);
-        sleep(2);
-        $xml = sdDismissResultPopup($base, $sid, sdScreenXml($base, $sid));
+        $xml = sdDismissResultPopup($base, $sid, sdLaunchApp($cfg, $base, $sid, $pkg));
     }
     if ($xml->xpath('//android.widget.EditText[starts-with(@hint,"Smart Card")]')) {
         return $xml;
