@@ -330,51 +330,53 @@
     "package": "com.jio.jpp1",
     "note": "Captured on JioPOS Plus V:2.4.6 (com.jio.jpp1)",
     "flows": {
-      "login": [
+      "ensure_login": [
         { "action": "start_app", "name": "start_jiopos", "wait": 4 },
         {
           "action": "if_exists",
-          "name": "already_logged_in",
+          "name": "login_if_needed",
           "timeout": 4,
-          "match": { "any_text_contains": ["Welcome back!", "Wallet balance"] },
+          "match": { "resource_id": "com.jio.jpp1:id/edtJDSUserName" },
           "then": [
-            { "action": "result", "status": "success" }
+            {
+              "action": "set",
+              "name": "enter_jio_user",
+              "match": { "resource_id": "com.jio.jpp1:id/edtJDSUserName" },
+              "value": "{{lapu_number}}"
+            },
+            {
+              "action": "set",
+              "name": "enter_jio_password",
+              "require_var": "app_password",
+              "match": { "resource_id": "com.jio.jpp1:id/edtJDSPassword" },
+              "value": "{{app_password}}"
+            },
+            {
+              "action": "click",
+              "name": "tap_jio_login",
+              "match": { "resource_id": "com.jio.jpp1:id/btnJSDLogin" }
+            },
+            {
+              "action": "expect",
+              "name": "confirm_jio_home",
+              "timeout": 20,
+              "match": { "any_text_contains": ["Welcome back!", "Wallet balance"] }
+            }
           ]
         },
         {
-          "action": "wait_for",
-          "name": "wait_jio_login_screen",
-          "timeout": 12,
-          "match": { "resource_id": "com.jio.jpp1:id/edtJDSUserName" }
-        },
-        {
-          "action": "set",
-          "name": "enter_jio_user",
-          "match": { "resource_id": "com.jio.jpp1:id/edtJDSUserName" },
-          "value": "{{lapu_number}}"
-        },
-        {
-          "action": "set",
-          "name": "enter_jio_password",
-          "require_var": "app_password",
-          "match": { "resource_id": "com.jio.jpp1:id/edtJDSPassword" },
-          "value": "{{app_password}}"
-        },
-        {
-          "action": "click",
-          "name": "tap_jio_login",
-          "match": { "resource_id": "com.jio.jpp1:id/btnJSDLogin" }
-        },
-        {
           "action": "expect",
-          "name": "confirm_jio_home",
-          "timeout": 20,
-          "match": { "all_text_contains": ["Welcome back!", "Recharge"] }
-        },
+          "name": "verify_jio_logged_in",
+          "timeout": 10,
+          "match": { "any_text_contains": ["Welcome back!", "Wallet balance"] }
+        }
+      ],
+      "login": [
+        { "action": "include", "flow": "ensure_login" },
         { "action": "result", "status": "success" }
       ],
       "balance": [
-        { "action": "include", "flow": "login" },
+        { "action": "include", "flow": "ensure_login" },
         {
           "action": "if_exists",
           "name": "open_recharge_if_home",
@@ -398,7 +400,7 @@
         { "action": "result", "status": "success" }
       ],
       "recharge": [
-        { "action": "include", "flow": "login" },
+        { "action": "include", "flow": "ensure_login" },
         {
           "action": "if_exists",
           "name": "open_recharge_if_home",
