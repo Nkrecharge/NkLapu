@@ -153,22 +153,34 @@
           "value": "{{amount}}"
         },
         {
-          "action": "expect",
-          "name": "guard_post_submit_unverified",
-          "timeout": 1,
-          "match": { "text": "__AIRTEL_POST_SUBMIT_NOT_YET_CAPTURED__" }
-        },
-        {
           "action": "click",
           "name": "submit_recharge",
           "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/btnRechargeSubmitV2" }
+        },
+        {
+          "action": "wait_for",
+          "name": "wait_mpin_dialog",
+          "timeout": 12,
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etRetailerPin" }
+        },
+        {
+          "action": "set",
+          "name": "enter_mpin",
+          "require_var": "pin",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/etRetailerPin" },
+          "value": "{{pin}}"
+        },
+        {
+          "action": "click",
+          "name": "verify_mpin",
+          "match": { "resource_id": "com.airtel.agilelabs.retailerapp:id/btnVerify" }
         },
         {
           "action": "poll_result",
           "name": "poll_recharge_result",
           "timeout": 40,
           "success_any": ["success"],
-          "fail_any": ["fail", "insufficient", "invalid", "error"]
+          "fail_any": ["fail", "insufficient", "invalid", "error", "wrong", "incorrect"]
         }
       ]
     }
