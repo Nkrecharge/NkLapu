@@ -336,7 +336,7 @@
           "action": "if_exists",
           "name": "already_logged_in",
           "timeout": 4,
-          "match": { "all_text_contains": ["Welcome back!", "Recharge"] },
+          "match": { "any_text_contains": ["Welcome back!", "Wallet balance"] },
           "then": [
             { "action": "result", "status": "success" }
           ]
@@ -376,9 +376,17 @@
       "balance": [
         { "action": "include", "flow": "login" },
         {
-          "action": "click",
-          "name": "open_recharge",
-          "match": { "resource_id": "com.jio.jpp1:id/txtMenuName", "text": "Recharge" }
+          "action": "if_exists",
+          "name": "open_recharge_if_home",
+          "timeout": 2,
+          "match": { "text_contains": "Welcome back!" },
+          "then": [
+            {
+              "action": "click",
+              "name": "open_recharge",
+              "match": { "resource_id": "com.jio.jpp1:id/txtMenuName", "text": "Recharge" }
+            }
+          ]
         },
         {
           "action": "wait_for",
@@ -392,9 +400,17 @@
       "recharge": [
         { "action": "include", "flow": "login" },
         {
-          "action": "click",
-          "name": "open_recharge",
-          "match": { "resource_id": "com.jio.jpp1:id/txtMenuName", "text": "Recharge" }
+          "action": "if_exists",
+          "name": "open_recharge_if_home",
+          "timeout": 2,
+          "match": { "text_contains": "Welcome back!" },
+          "then": [
+            {
+              "action": "click",
+              "name": "open_recharge",
+              "match": { "resource_id": "com.jio.jpp1:id/txtMenuName", "text": "Recharge" }
+            }
+          ]
         },
         {
           "action": "wait_for",
