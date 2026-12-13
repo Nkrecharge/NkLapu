@@ -1130,12 +1130,12 @@ function sdFind(string $base, string $sid, string $xpath, int $seconds = 15): st
     throw new RuntimeException("Not found on screen: {$xpath}");
 }
 
-function sdEnter(string $base, string $sid, string $xpath, string $value): void
+function sdEnter(RobotConfig $cfg, string $base, string $sid, string $xpath, string $value): void
 {
     $id = sdFind($base, $sid, $xpath);
     sdApi($base, 'POST', "/session/{$sid}/element/{$id}/click", []);
     sdApi($base, 'POST', "/session/{$sid}/element/{$id}/clear", []);
-    sdApi($base, 'POST', "/session/{$sid}/element/{$id}/value", ['text' => $value]);
+    adbExec($cfg, ['shell', 'input', 'text', escapeAdbInputText($value)]);
 }
 
 function sdHideKeyboard(string $base, string $sid): void
@@ -1297,7 +1297,7 @@ function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, Simple
         throw new RuntimeException('Invalid smart card number');
     }
     if (sdIsLoggedOut($xml)) {
-        sdPerformLogin($base, $sid, $job, $step);
+        sdPerformLogin($cfg, $base, $sid, $job, $step);
         $xml = sdScreenXml($base, $sid);
     }
     $xml = sdOpenRechargeScreen($cfg, $base, $sid, $xml);
@@ -1322,7 +1322,7 @@ function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, Simple
         throw new RuntimeException('Info (i) icon not found');
     }
 
-    sdEnter($base, $sid, $inputXp, $smc);
+    sdEnter($cfg, $base, $sid, $inputXp, $smc);
     sdHideKeyboard($base, $sid);
     sdApi($base, 'POST', "/session/{$sid}/execute/sync", ['script' => 'mobile: clickGesture', 'args' => [$icon]]);
     sdFind($base, $sid, '//*[@text="Customer Information" or @content-desc="Customer Information"]', 12);
@@ -1344,7 +1344,7 @@ function sdFetchCustomerInfo(RobotConfig $cfg, string $base, string $sid, Simple
     return ['success', null, $json ?: '{}'];
 }
 
-function sdPerformLogin(string $base, string $sid, array $job, string &$step): array
+function sdPerformLogin(RobotConfig $cfg, string $base, string $sid, array $job, string &$step): array
 {
     $step = 'sd_login';
     $xml = sdScreenXml($base, $sid);
@@ -1363,7 +1363,7 @@ function sdPerformLogin(string $base, string $sid, array $job, string &$step): a
         $idNodes = $xml->xpath('//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/login_id"]');
         $loginAs = $idNodes ? (string)($idNodes[0]['text'] ?: $idNodes[0]['content-desc']) : '';
         if (str_contains($loginAs, (string)$job['lapu_number'])) {
-            sdEnter($base, $sid, '//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/login_tpin"]', $tpin);
+            sdEnter($cfg, $base, $sid, '//*[@resource-id="com.sundirect.rbuzz.retailerapp:id/login_tpin"]', $tpin);
             sdHideKeyboard($base, $sid);
             return sdWaitLoggedIn($base, $sid);
         }
@@ -1372,8 +1372,8 @@ function sdPerformLogin(string $base, string $sid, array $job, string &$step): a
         sleep(1);
     }
 
-    sdEnter($base, $sid, '//android.widget.EditText[@hint="Mobile Number"]', (string)$job['lapu_number']);
-    sdEnter($base, $sid, '//android.widget.EditText[@hint="T-pin number"]', $tpin);
+    sdEnter($cfg, $base, $sid, '//android.widget.EditText[@hint="Mobile Number"]', (string)$job['lapu_number']);
+    sdEnter($cfg, $base, $sid, '//android.widget.EditText[@hint="T-pin number"]', $tpin);
     sdHideKeyboard($base, $sid);
     $login = sdFind($base, $sid, '//*[@text="LOGIN" or @content-desc="LOGIN"]');
     sdApi($base, 'POST', "/session/{$sid}/element/{$login}/click", []); // once, no retry
@@ -1423,12 +1423,12 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
 
         $xml = sdDismissResultPopup($base, $sid, sdEnsureApp($cfg, $base, $sid, $cachedXml));
         if ($kind === 'login') {
-            return sdPerformLogin($base, $sid, $job, $step);
+            return sdPerformLogin($cfg, $base, $sid, $job, $step);
         }
         if ($kind === 'balance') {
             $step = 'sd_balance';
             if (sdIsLoggedOut($xml)) {
-                sdPerformLogin($base, $sid, $job, $step);
+                sdPerformLogin($cfg, $base, $sid, $job, $step);
                 $xml = sdScreenXml($base, $sid);
             }
             $bal = sdExtractBalance(sdAllText($xml));
@@ -1484,8 +1484,8 @@ function runSunDirectAppiumJob(RobotConfig $cfg, array $job, string &$step): arr
         }
         $step = 'sd_fill';
         sdOpenRechargeScreen($cfg, $base, $sid, $xml);
-        sdEnter($base, $sid, '//android.widget.EditText[starts-with(@hint,"Smart Card")]', $smc);
-        sdEnter($base, $sid, '//android.widget.EditText[@hint="Amount"]', (string)$amount);
+        sdEnter($cfg, $base, $sid, '//android.widget.EditText[starts-with(@hint,"Smart Card")]', $smc);
+        sdEnter($cfg, $base, $sid, '//android.widget.EditText[@hint="Amount"]', (string)$amount);
         sdHideKeyboard($base, $sid);
         usleep(300000);
 
