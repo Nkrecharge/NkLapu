@@ -1135,7 +1135,7 @@ function sdEnter(RobotConfig $cfg, string $base, string $sid, string $xpath, str
     $id = sdFind($base, $sid, $xpath);
     sdApi($base, 'POST', "/session/{$sid}/element/{$id}/click", []);
     sdApi($base, 'POST', "/session/{$sid}/element/{$id}/clear", []);
-    adbExec($cfg, ['shell', 'input', 'text', escapeAdbInputText($value)]);
+    sdApi($base, 'POST', "/session/{$sid}/element/{$id}/value", ['text' => $value]);
 }
 
 function sdHideKeyboard(string $base, string $sid): void
